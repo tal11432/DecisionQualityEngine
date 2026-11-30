@@ -45,6 +45,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
     <button class="tool" data-t="opp"><span class="dot" style="background:#c0392b"></span>יריב</button>
     <button class="tool" data-t="gk"><span class="dot" style="background:#7b2d8b"></span>שוער יריב</button>
     <button class="s" id="clear">נקה הכול</button>
+    <label><input type="checkbox" id="auto_det" checked> זיהוי אוטומטי של השחקן (הצמדה לרגליים)</label><span id="dstat" class="mute"></span>
   </div>
   <div id="wrap"><canvas id="cv" width="1200" height="800"></canvas></div>
   <canvas id="mm" width="600" height="400" style="width:50%;margin-top:8px;border-radius:6px" hidden></canvas>
@@ -62,6 +63,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 </main>
 <script src="models.js"></script>
 <script src="engine.js"></script>
+<script src="detect.js"></script>
 <script>
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
 let picked=new Set(),adjusting=false,calImg=[],preset0=null,tool='carrier',img=null,x0=60,res=null,sel=-1,drag=null,calib=null,Hc=null,Hi=null,calPts=[];
@@ -106,6 +108,21 @@ function draw(){
   if(imode()&&adjusting){const f=fit();calImg.forEach((q,i)=>{const c=[q[0]*f.s+f.ox,q[1]*f.s+f.oy];ctx.strokeStyle='#ff9800';ctx.lineWidth=3;ctx.strokeRect(c[0]-9,c[1]-9,18,18);ctx.fillStyle='#ff9800';ctx.font='bold 15px system-ui';ctx.fillText(i+1,c[0]+12,c[1]-10)})}
   drawPitch(ctx,P2C,3.5,6,true);
   if(imode()){mm.hidden=false;mctx.fillStyle='#2f7a4f';mctx.fillRect(0,0,600,400);const m=p=>[p[0]/120*600,p[1]/80*400];lines(mctx,m,1.5);drawPitch(mctx,m,2,5,false)}else mm.hidden=true}
+// ---- automatic person detection: snap a click to the player's feet (detect.js, YOLOX-S in the browser)
+function imgFromCanvas(c){if(imode()){const f=fit();return [(c[0]-f.ox)/f.s,(c[1]-f.oy)/f.s]}return [c[0]/W*img.width,c[1]/H*img.height]}
+function canvasFromImg(q){if(imode()){const f=fit();return [q[0]*f.s+f.ox,q[1]*f.s+f.oy]}return [q[0]/img.width*W,q[1]/img.height*H]}
+const KIND={carrier:'carrier',mate:'mate',opp:'opp',gk:'gk'};
+function getPt(k,i){return k==='carrier'?S.carrier:k==='gk'?S.gk:k==='mate'?S.mates[i]:S.opps[i]}
+async function refine(k,i,orig,cpos){
+  const st=document.getElementById('dstat');if(!img||!document.getElementById('auto_det').checked||!window.DSDetect)return;
+  try{const ip=imgFromCanvas(cpos);if(ip[0]<0||ip[1]<0||ip[0]>img.width||ip[1]>img.height)return;
+    const r=await DSDetect.snapToFeet(img,ip[0],ip[1],t=>{st.textContent=t});
+    if(!r){st.textContent='לא זוהה שחקן ליד הנקודה; הנקודה נשארה במקומה';return}
+    if(getPt(k,i)!==orig)return;                                    // the user moved or deleted it meanwhile
+    const v=clampP(C2P(canvasFromImg(r.foot)));if(k==='opp'&&r.lying)v.down=true;
+    if(k==='carrier')S.carrier=v;else if(k==='gk')S.gk=v;else if(k==='mate')S.mates[i]=v;else S.opps[i]=v;
+    st.textContent=r.lying?'זוהה שחקן שוכב (סומן כשוכב)':'הנקודה הוצמדה לרגלי השחקן (אפשר לגרור לתיקון)';changed()}
+  catch(e){st.textContent='הזיהוי האוטומטי אינו זמין כאן ('+(e.message||e)+'); הסימון הידני ממשיך לעבוד'}}
 function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
 function hit(p){const all=[];if(S.carrier)all.push(['carrier',0,S.carrier]);S.mates.forEach((q,i)=>all.push(['mate',i,q]));S.opps.forEach((q,i)=>all.push(['opp',i,q]));if(S.gk)all.push(['gk',0,S.gk]);
   for(const [k,i,q] of all){const c=P2C(q);if(Math.hypot(c[0]-p[0],c[1]-p[1])<16)return {k,i}}return null}
@@ -117,7 +134,7 @@ cv.addEventListener('pointerdown',e=>{if(e.button===2)return;const p=pos(e);
   if(calib){const f=fit();calPts.push([(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s]);calStep();draw();return}
   if(adjusting&&imode()){const f=fit();for(let i=0;i<calImg.length;i++){const c=[calImg[i][0]*f.s+f.ox,calImg[i][1]*f.s+f.oy];if(Math.hypot(c[0]-p[0],c[1]-p[1])<20){drag={cal:i};cv.setPointerCapture(e.pointerId);return}}}
   const h=hit(p);if(h){drag=h;cv.setPointerCapture(e.pointerId);return}
-  const v=clampP(C2P(p));if(tool==='carrier')S.carrier=v;else if(tool==='gk')S.gk=v;else if(tool==='mate')S.mates.push(v);else S.opps.push(v);changed()});
+  const v=clampP(C2P(p));let idx=0;if(tool==='carrier')S.carrier=v;else if(tool==='gk')S.gk=v;else if(tool==='mate'){S.mates.push(v);idx=S.mates.length-1}else{S.opps.push(v);idx=S.opps.length-1}changed();refine(tool,idx,v,p)});
 cv.addEventListener('pointermove',e=>{if(!drag)return;
   if(drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=solveH(calImg,PRESETS[preset0].pts),hi=h&&inv3(h);if(h&&hi){Hc=h;Hi=hi}draw();return}
   setPt(drag.k,drag.i,clampP(C2P(pos(e))));draw();schedule()});
