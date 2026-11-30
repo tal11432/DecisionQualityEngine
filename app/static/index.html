@@ -48,7 +48,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   </div>
   <div id="wrap"><canvas id="cv" width="1200" height="800"></canvas></div>
   <canvas id="mm" width="600" height="400" style="width:50%;margin-top:8px;border-radius:6px" hidden></canvas>
-  <p class="mute">הקבוצה עם הכדור תוקפת ימינה, והשער נמצא תמיד בצד הימני של המגרש המצויר (בתמונה מכוילת הוא מצויר צהוב על התמונה). לחיצה: מניחה שחקן מהסוג שנבחר. גרירה: מזיזה. קליק ימני (או לחיצה ארוכה): מוחק. הצבעים: <span class="legend"><span><span class="dot" style="background:#e8b400"></span>הכדור</span><span><span class="dot" style="background:#2457b3"></span>חבר</span><span><span class="dot" style="background:#c0392b"></span>יריב</span><span><span class="dot" style="background:#7b2d8b"></span>שוער</span></span></p>
+  <p class="mute">הקבוצה עם הכדור תוקפת ימינה, והשער נמצא תמיד בצד הימני של המגרש המצויר (בתמונה מכוילת הוא מצויר צהוב על התמונה). לחיצה: מניחה שחקן מהסוג שנבחר. גרירה: מזיזה. קליק ימני (או לחיצה ארוכה): מוחק. לחיצה כפולה על יריב: מסמנת אותו כשוכב על הדשא (הציונים יציגו טווח: איתו כעומד ובלעדיו). הצבעים: <span class="legend"><span><span class="dot" style="background:#e8b400"></span>הכדור</span><span><span class="dot" style="background:#2457b3"></span>חבר</span><span><span class="dot" style="background:#c0392b"></span>יריב</span><span><span class="dot" style="background:#7b2d8b"></span>שוער</span></span></p>
 </section>
 <aside class="card">
   <div class="bar"><label>סף ציון <b id="thv">26</b> <input type="range" id="th" min="0" max="100" value="26"></label></div>
@@ -97,7 +97,7 @@ function drawPitch(c,map,lw,dotr,lab){const dot=(p,col,l)=>{if(!p)return;const q
   if(res&&S.carrier)res.options.forEach((o,i)=>{if(!picked.has(key(o))&&!(i===sel))return;const a=map(S.carrier),t=map(o.target),col=scoreColor(o.score);c.strokeStyle=col;c.lineWidth=(i===sel?2:1)*lw*(lab?1.2:1);c.globalAlpha=i===sel?1:.85;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(t[0],t[1]);c.stroke();
     const ang=Math.atan2(t[1]-a[1],t[0]-a[0]),hs=lab?11:5;c.fillStyle=col;c.beginPath();c.moveTo(t[0],t[1]);c.lineTo(t[0]-hs*Math.cos(ang-.4),t[1]-hs*Math.sin(ang-.4));c.lineTo(t[0]-hs*Math.cos(ang+.4),t[1]-hs*Math.sin(ang+.4));c.fill();c.globalAlpha=1;
     if(lab){const f=o.kind==='shot'?.45:.5,mx=a[0]+(t[0]-a[0])*f,my=a[1]+(t[1]-a[1])*f-(o.kind==='shot'?22:0);c.font='bold 20px system-ui';const tx=o.kind==='shot'?'בעיטה '+o.score:''+o.score,w=c.measureText(tx).width+14;c.fillStyle='rgba(0,0,0,.65)';c.fillRect(mx-w/2,my-15,w,28);c.fillStyle='#fff';c.textAlign='center';c.fillText(tx,mx,my+6);c.textAlign='start'}});
-  S.opps.forEach(p=>dot(p,COL.opp));S.mates.forEach(p=>dot(p,COL.mate));dot(S.gk,COL.gk,'GK');dot(S.carrier,COL.carrier,'')}
+  S.opps.forEach(p=>{dot(p,COL.opp);if(p.down){const q=map(p);c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.moveTo(q[0]-dotr-3,q[1]+dotr+3);c.lineTo(q[0]+dotr+3,q[1]-dotr-3);c.stroke()}});S.mates.forEach(p=>dot(p,COL.mate));dot(S.gk,COL.gk,'GK');dot(S.carrier,COL.carrier,'')}
 function draw(){
   ctx.clearRect(0,0,W,H);ctx.fillStyle='#2f7a4f';ctx.fillRect(0,0,W,H);
   if(img){const f=fit();if(imode()){ctx.globalAlpha=1;ctx.drawImage(img,f.ox,f.oy,img.width*f.s,img.height*f.s)}else{ctx.globalAlpha=document.getElementById('op').value/100;ctx.drawImage(img,0,0,W,H);ctx.globalAlpha=1}}
@@ -111,6 +111,7 @@ function hit(p){const all=[];if(S.carrier)all.push(['carrier',0,S.carrier]);S.ma
   for(const [k,i,q] of all){const c=P2C(q);if(Math.hypot(c[0]-p[0],c[1]-p[1])<16)return {k,i}}return null}
 function setPt(k,i,v){if(k==='carrier')S.carrier=v;else if(k==='gk')S.gk=v;else if(k==='mate')S.mates[i]=v;else S.opps[i]=v}
 function del(k,i){if(k==='carrier')S.carrier=null;else if(k==='gk')S.gk=null;else if(k==='mate')S.mates.splice(i,1);else S.opps.splice(i,1)}
+cv.addEventListener('dblclick',e=>{const h=hit(pos(e));if(h&&h.k==='opp'){S.opps[h.i].down=!S.opps[h.i].down;changed()}});
 cv.addEventListener('contextmenu',e=>{e.preventDefault();const h=hit(pos(e));if(h){del(h.k,h.i);changed()}});
 cv.addEventListener('pointerdown',e=>{if(e.button===2)return;const p=pos(e);
   if(calib){const f=fit();calPts.push([(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s]);calStep();draw();return}
@@ -140,7 +141,7 @@ function schedule(){if(document.getElementById('auto').checked){clearTimeout(tim
 function changed(){draw();schedule()}
 function run(){const msg=document.getElementById('msg');
   if(!S.carrier){msg.textContent='הניחו את מחזיק הכדור.';msg.className='mute';return}
-  try{res=DS.scoreSituation({carrier:S.carrier,teammates:S.mates,opponents:S.opps,keeper:S.gk,threshold:+th.value,top:10});
+  try{res=DS.scoreSituation({carrier:S.carrier,teammates:S.mates,opponents:S.opps.map(p=>Object.assign([p[0],p[1]],{down:!!p.down})),keeper:S.gk,threshold:+th.value,top:10});
     sel=-1;const ks=new Set(res.options.map(key));picked=new Set([...picked].filter(k=>ks.has(k)));render();draw()}
   catch(err){msg.textContent=hebErr(err.message);msg.className='err';res=null;render();draw()}}
 const HEB=[[/^the ball carrier is in the (.+) zone/,m=>`מחזיק הכדור נמצא ב${{'own third':'שליש שלנו','middle':'אמצע המגרש'}[m[1]]||m[1]}: באזור הזה הציון לא מאומת (ההבדלים בין אפשרויות הם אלפיות xG); קראו את הסדר ולא את המספרים`],
@@ -159,7 +160,7 @@ function render(){const msg=document.getElementById('msg'),tb=document.getElemen
     const name=o.kind==='shot'?'בעיטה':`מסירה ${o.dist_m.toFixed(0)} מ'`+(o.status.startsWith('DOUBT')?' (נבדל בספק)':'');
     const det=o.kind==='shot'?`<div class="mute" style="font-size:12px">מרחק ${o.dist_m.toFixed(0)} מ', זווית ${o.angle_deg.toFixed(0)}°, ${o.n_tri} מגינים במשולש הבעיטה, שוער ${o.gk_m.toFixed(0)} מ' מהשער</div>`:'';
     tr.className=picked.has(key(o))?'sel':'';
-    tr.innerHTML=`<td>${o.rank}</td><td>${name}${det}${o.counter_assumed?' <span title="הנחה מסומנת A1">†</span>':''}</td><td><span class="sc" style="color:${scoreColor(o.score)}">${o.score}</span></td><td>${o.q.toFixed(3)}</td><td>${o.kind==='shot'?'xG '+o.xg.toFixed(2):Math.round(o.xp*100)+'%'}</td>`;
+    tr.innerHTML=`<td>${o.rank}</td><td>${name}${det}${o.counter_assumed?' <span title="הנחה מסומנת A1">†</span>':''}</td><td><span class="sc" style="color:${scoreColor(o.score)}">${o.score}</span>${o.score_alt!==undefined&&o.score_alt!==o.score?`<div class="mute" style="font-size:11px;direction:rtl" title="הערך אם השחקנים השוכבים אינם משפיעים כלל">בלי השוכבים: ${o.score_alt}</div>`:''}</td><td>${o.q.toFixed(3)}${o.q_alt!==undefined?`<div class="mute" style="font-size:11px">${o.q_alt.toFixed(3)}</div>`:''}</td><td>${o.kind==='shot'?'xG '+o.xg.toFixed(2):Math.round(o.xp*100)+'%'}</td>`;
     tr.onmouseenter=()=>{sel=i;draw()};tr.onmouseleave=()=>{sel=-1;draw()};tr.onclick=()=>{const k=key(o);picked.has(k)?picked.delete(k):picked.add(k);tr.classList.toggle('sel',picked.has(k));draw()};body.appendChild(tr)});
   foot.textContent=`ציון איבוד כדור יזום כאן: ${res.turnover.score}` + (res.n_offside?` · ${res.n_offside} מסירות לנבדל ודאי הוסתרו`:'')}
 draw();

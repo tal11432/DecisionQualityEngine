@@ -83,7 +83,7 @@
     if (!p || p.length < 2 || !isFinite(+p[0]) || !isFinite(+p[1])) throw new Error('bad point for ' + name);
     const x = +p[0], y = +p[1]; if (x < 0 || x > 120 || y < 0 || y > 80) throw new Error(name + ' is outside the pitch'); return [x, y];
   }
-  function scoreSituation(payload) {
+  function scoreCore(payload) {
     if (!payload.carrier) throw new Error('place the ball carrier');
     const a = checkPt(payload.carrier, 'carrier'), mates = (payload.teammates || []).map(m => checkPt(m, 'teammate')), opps = (payload.opponents || []).map(o => checkPt(o, 'opponent'));
     const gkIn = payload.keeper ? checkPt(payload.keeper, 'keeper') : null, O = opps.concat(gkIn ? [gkIn] : []);
@@ -105,6 +105,16 @@
     }
     out.sort((u, v) => v.q - u.q); const kept = out.filter(r => r.score >= thr).slice(0, top); kept.forEach((r, i) => r.rank = i + 1);
     return { options: kept, n_options: out.length, n_offside: offside, turnover, zone: z, warnings, threshold: thr };
+  }
+  // Opponents marked as lying on the ground (opponents[i].down = true): the model has no notion of posture, so their influence is bracketed instead of guessed:
+  // the headline numbers count them as standing (as the model was fitted); score_alt / q_alt are the values with them removed (the most they could matter).
+  function scoreSituation(payload) {
+    const res = scoreCore(payload), opps = payload.opponents || [], down = opps.map(o => !!(o && o.down));
+    if (!down.some(Boolean)) return res;
+    const rest = opps.filter((o, i) => !down[i]), alt = scoreCore(Object.assign({}, payload, { opponents: rest, threshold: 0, top: 10 })), K = o => o.kind + ':' + o.target[0].toFixed(1) + ',' + o.target[1].toFixed(1);
+    const m = new Map(alt.options.map(o => [K(o), o]));
+    res.options.forEach(o => { const a = m.get(K(o)); if (a) { o.score_alt = a.score; o.q_alt = a.q; } });
+    res.down = down.filter(Boolean).length; res.warnings.push('down players: ' + res.down); return res;
   }
   const api = { scoreSituation, qToScore, allOptions, xpHazard, shotValue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DS = api;
