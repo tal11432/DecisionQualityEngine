@@ -4,6 +4,9 @@
 
 Upload a screenshot (optional), choose which part of the pitch it shows or calibrate the perspective from known pitch corners (4-5 clicks), and mark the ball carrier, teammates, opponents and the opposing keeper (drag to move, right-click to delete). The team in possession attacks to the right. The app scores every option it can see (a shot from x >= 60 and ground passes of 3-40 m to the marked teammates) and lists up to 10 above the score threshold; click rows in the table to draw them on the image.
 
+## On a phone
+The page adapts to a narrow screen (the image stays on screen while you scroll the table). Tap to place, drag to move, two fingers to zoom and pan; the "מחק" (delete) and "שוכב" (lying) buttons replace right-click and double-click. A phone needs the page hosted somewhere (or the artifact link, where automatic detection is blocked); detection downloads 36 MB on first use.
+
 ## Automatic player detection (snap to the feet)
 With a screenshot loaded, each click is refined by a person detector (YOLOX-S, Apache-2.0, COCO) run in the browser through onnxruntime-web: the detector looks at a crop around the click, takes the person under it and moves the point to the bottom centre of the box (the feet, which is what the perspective calibration needs); a player lying on the ground (box wider than tall) is marked as lying. The first use downloads the runtime (jsdelivr) and the 36 MB model (Hugging Face), cached afterwards; the image itself is never uploaded. Untick the box to mark by hand. If the download is blocked (offline, a sandboxed page) the manual marking keeps working.
 
