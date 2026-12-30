@@ -48,6 +48,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <section class="card">
   <div class="bar">
     <input type="file" id="file" accept="image/*">
+    <label>השער שתוקפים בתמונה:
+      <select id="side"><option value="right" selected>בצד ימין</option><option value="left">בצד שמאל</option></select></label>
     <label>חלון התמונה:
       <select id="win"><option value="0">כל המגרש</option><option value="60" selected>החצי ההתקפי (x ≥ 60)</option><option value="80">השליש ההתקפי (x ≥ 80)</option></select></label>
     <label>שקיפות <input type="range" id="op" min="0" max="100" value="55"></label>
@@ -70,7 +72,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <div id="wrap"><canvas id="cv" width="1200" height="800"></canvas></div>
   <div id="zoombar"><button class="s" id="zin">הגדל +</button><button class="s" id="zout">הקטן −</button><button class="s" id="zfit">תצוגה מלאה</button><span class="mute" id="zlab"></span></div>
   <canvas id="mm" width="600" height="400" style="width:50%;margin-top:8px;border-radius:6px" hidden></canvas>
-  <p class="mute">הקבוצה עם הכדור תוקפת ימינה, והשער נמצא תמיד בצד הימני של המגרש המצויר (בתמונה מכוילת הוא מצויר צהוב על התמונה). הקשה: מניחה שחקן מהסוג שנבחר. גרירה: מזיזה. שתי אצבעות (או גלגלת העכבר): הגדלה והזזה. "מחק" ואז הקשה על שחקן: מוחקת אותו. "שוכב" ואז הקשה על יריב: מסמנת אותו כשוכב על הדשא (הציונים יציגו טווח: איתו כעומד ובלעדיו). הצבעים: <span class="legend"><span><span class="dot" style="background:#e8b400"></span>הכדור</span><span><span class="dot" style="background:#2457b3"></span>חבר</span><span><span class="dot" style="background:#c0392b"></span>יריב</span><span><span class="dot" style="background:#7b2d8b"></span>שוער</span></span></p>
+  <p class="mute">בחרו למעלה באיזה צד של התמונה נמצא השער שתוקפים; השער מצויר בצהוב. הקשה: מניחה שחקן מהסוג שנבחר. גרירה: מזיזה. שתי אצבעות (או גלגלת העכבר): הגדלה והזזה. "מחק" ואז הקשה על שחקן: מוחקת אותו. "שוכב" ואז הקשה על יריב: מסמנת אותו כשוכב על הדשא (הציונים יציגו טווח: איתו כעומד ובלעדיו). הצבעים: <span class="legend"><span><span class="dot" style="background:#e8b400"></span>הכדור</span><span><span class="dot" style="background:#2457b3"></span>חבר</span><span><span class="dot" style="background:#c0392b"></span>יריב</span><span><span class="dot" style="background:#7b2d8b"></span>שוער</span></span></p>
 </section>
 <aside class="card">
   <div class="bar"><label>סף ציון <b id="thv">26</b> <input type="range" id="th" min="0" max="100" value="26"></label></div>
@@ -89,6 +91,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
 let picked=new Set(),adjusting=false,calImg=[],preset0=null,tool='carrier',img=null,x0=60,res=null,sel=-1,drag=null,calib=null,Hc=null,Hi=null,calPts=[];
 const S={carrier:null,mates:[],opps:[],gk:null};
+let leftGoal=false;                                     // the attacked goal is on the LEFT of the picture: the pitch is shown rotated by 180 degrees (the model itself always attacks toward x = 120)
+// with the goal on the left, the corner nearest the camera is on the attacker's left, not their right
+function presetFor(name){const P=PRESETS[name];if(!leftGoal||name!=='box6p16')return P;const names=P.names.slice(),pts=P.pts.slice();names[4]=names[4].replace('בצד ימין','בצד שמאל');pts[4]=[pts[4][0],80-pts[4][1]];return {names,pts}}
 const V={z:1,x:0,y:0};                                   // zoom and pan of the whole drawing, in canvas units
 const cssScale=()=>(cv.getBoundingClientRect().width||W)/W*V.z;   // screen pixels per canvas unit
 function clampView(){V.z=Math.max(1,Math.min(6,V.z));V.x=Math.min(0,Math.max(W-W*V.z,V.x));V.y=Math.min(0,Math.max(H-H*V.z,V.y))}
@@ -109,8 +114,8 @@ function ap(m,p){const w=m[2][0]*p[0]+m[2][1]*p[1]+m[2][2];return [(m[0][0]*p[0]
 // ---- image <-> canvas (contain) and pitch <-> canvas
 function fit(){if(!img)return {s:1,ox:0,oy:0};const s=Math.min(W/img.width,H/img.height);return {s,ox:(W-img.width*s)/2,oy:(H-img.height*s)/2}}
 const imode=()=>!!(img&&Hc);
-function P2C(p){if(imode()){const q=ap(Hi,p),f=fit();return [q[0]*f.s+f.ox,q[1]*f.s+f.oy]}return [(p[0]-x0)/(120-x0)*W,p[1]/80*H]}
-function C2P(c){if(imode()){const f=fit();return ap(Hc,[(c[0]-f.ox)/f.s,(c[1]-f.oy)/f.s])}return [x0+c[0]/W*(120-x0),c[1]/H*80]}
+function P2C(p){if(imode()){const q=ap(Hi,p),f=fit();return [q[0]*f.s+f.ox,q[1]*f.s+f.oy]}const x=(p[0]-x0)/(120-x0)*W,y=p[1]/80*H;return leftGoal?[W-x,H-y]:[x,y]}
+function C2P(c){if(imode()){const f=fit();return ap(Hc,[(c[0]-f.ox)/f.s,(c[1]-f.oy)/f.s])}const x=leftGoal?W-c[0]:c[0],y=leftGoal?H-c[1]:c[1];return [x0+x/W*(120-x0),y/H*80]}
 const clampP=p=>[Math.max(0,Math.min(120,p[0])),Math.max(0,Math.min(80,p[1]))];
 const key=o=>o.kind+':'+o.target[0].toFixed(1)+','+o.target[1].toFixed(1);
 function scoreColor(s){return s>=60?'#1d9a5b':s>=40?'#7aa84a':s>=30?'#d1a21c':'#8a8f8c'}
@@ -135,7 +140,7 @@ function draw(){
   if(imode()&&adjusting){calImg.forEach((q,i)=>{const c=mark(q);ctx.strokeStyle='#ff9800';ctx.lineWidth=2*u;ctx.strokeRect(c[0]-7*u,c[1]-7*u,14*u,14*u);ctx.fillStyle='#ff9800';ctx.font=`bold ${12*u}px system-ui`;ctx.fillText(i+1,c[0]+9*u,c[1]-8*u)})}
   drawPitch(ctx,P2C,2.5*u,6*u,true);
   document.getElementById('zlab').textContent=V.z>1?`×${V.z.toFixed(1)}`:'';
-  if(imode()){mm.hidden=false;mctx.fillStyle='#2f7a4f';mctx.fillRect(0,0,600,400);const m=p=>[p[0]/120*600,p[1]/80*400];lines(mctx,m,1.5);drawPitch(mctx,m,2,5,false)}else mm.hidden=true}
+  if(imode()){mm.hidden=false;mctx.fillStyle='#2f7a4f';mctx.fillRect(0,0,600,400);const m=p=>leftGoal?[600-p[0]/120*600,400-p[1]/80*400]:[p[0]/120*600,p[1]/80*400];lines(mctx,m,1.5);drawPitch(mctx,m,2,5,false)}else mm.hidden=true}
 // ---- automatic person detection: snap a click to the player's feet (detect.js, YOLOX-S in the browser)
 function imgFromCanvas(c){if(imode()){const f=fit();return [(c[0]-f.ox)/f.s,(c[1]-f.oy)/f.s]}return [c[0]/W*img.width,c[1]/H*img.height]}
 function canvasFromImg(q){if(imode()){const f=fit();return [q[0]*f.s+f.ox,q[1]*f.s+f.oy]}return [q[0]/img.width*W,q[1]/img.height*H]}
@@ -176,7 +181,7 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=ra
   if(pinch&&pts.size>=2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],nz=Math.max(1,Math.min(6,pinch.z*d/pinch.d));
     V.z=nz;V.x=m[0]-(pinch.m[0]-pinch.x)/pinch.z*nz;V.y=m[1]-(pinch.m[1]-pinch.y)/pinch.z*nz;clampView();draw();return}
   const slack=8*W/(cv.getBoundingClientRect().width||W);               // 8 screen pixels before a tap becomes a drag
-  if(drag&&drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=solveH(calImg,PRESETS[preset0].pts),hi=h&&inv3(h);if(h&&hi){Hc=h;Hi=hi}draw();return}
+  if(drag&&drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=solveH(calImg,presetFor(preset0).pts),hi=h&&inv3(h);if(h&&hi){Hc=h;Hi=hi}draw();return}
   if(drag){if(!drag.moved&&Math.hypot(r[0]-drag.from[0],r[1]-drag.from[1])<slack)return;drag.moved=true;const nv=clampP(C2P(pos(e)));if(drag.down)nv.down=true;setPt(drag.k,drag.i,nv);draw();schedule();return}
   if(tap&&Math.hypot(r[0]-tap.from[0],r[1]-tap.from[1])>slack){tap=null;pan=true}
   if(pan){V.x+=r[0]-prev[0];V.y+=r[1]-prev[1];clampView();draw()}});
@@ -192,10 +197,17 @@ document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[
 document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;document.getElementById('calbar').hidden=false;document.getElementById('calmsg').textContent='אם התמונה אלכסונית: לחצו "התחל כיול".';draw()};im.src=u};
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- calibration
-function calStep(){const P=PRESETS[document.getElementById('preset').value],m=document.getElementById('calmsg');
+function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
   const h=solveH(calPts,P.pts),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
   calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
+document.getElementById('side').onchange=e=>{
+  const shown=p=>p&&P2C(p),carrier=shown(S.carrier),mates=S.mates.map(shown),opps=S.opps.map(shown),gk=shown(S.gk),wasImage=imode();   // keep the marks where the user put them
+  leftGoal=e.target.value==='left';
+  if(wasImage||calib){Hc=Hi=null;calPts=[];calib=null;document.getElementById('calmsg').textContent='כיוון ההתקפה השתנה: יש לכייל מחדש.'}
+  const back=(c,old)=>{const v=clampP(C2P(c));if(old&&old.down)v.down=true;return v};
+  if(!wasImage){if(carrier)S.carrier=back(carrier);if(gk)S.gk=back(gk);S.mates=mates.map((c,i)=>back(c,S.mates[i]));S.opps=opps.map((c,i)=>back(c,S.opps[i]))}
+  res=null;render();changed()};
 document.getElementById('adj').onchange=e=>{adjusting=e.target.checked;draw()};
 document.getElementById('calstart').onclick=()=>{if(!img)return;Hc=Hi=null;calPts=[];calib=true;res=null;calStep();draw()};
 document.getElementById('calreset').onclick=()=>{Hc=Hi=null;calPts=[];calib=null;document.getElementById('calmsg').textContent='חזרה למגרש מתוח.';draw()};
