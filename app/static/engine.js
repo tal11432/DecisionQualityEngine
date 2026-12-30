@@ -71,9 +71,9 @@
     const line = offsideLine(a, O);
     for (const p of mates) {
       const d = hyp((p[0] - a[0]) * SC[0], (p[1] - a[1]) * SC[1]); if (d < 3 || d > 40) continue;
-      const ft = targetFeatures(a, O, gk, p), xa = sgm(M.xa, feat(M.xa, ft)), xp = xpHazard(a, p, O), margin = (line - p[0]) * 105 / 120, status = offsideStatus(margin, p[0], O.length);
+      const ft = targetFeatures(a, O, gk, p), chain = sgm(M.xa, feat(M.xa, ft)), recv = p[0] >= SHOT_MIN_X ? shotValue(p, O, gk).total : null, xa = recv === null ? chain : Math.max(chain, recv), xp = xpHazard(a, p, O), margin = (line - p[0]) * 105 / 120, status = offsideStatus(margin, p[0], O.length);
       const ld = lossDanger(p, O, mates, 'pass');
-      opts.push({ kind: 'pass', v: xp * xa - (1 - xp) * ld.L, xp, xa, d, status, target: p, loss: ld.L, counter_assumed: ld.flagged });
+      opts.push({ kind: 'pass', v: xp * xa - (1 - xp) * ld.L, xp, xa, chain, recv, d, status, target: p, loss: ld.L, counter_assumed: ld.flagged });
     }
     const t = lossDanger(a, O, mates, 'pass'); opts.push({ kind: 'turnover', v: -t.L, status: 'certain onside', target: a, counter_assumed: t.flagged });
     for (const o of opts) o.score = qToScore(o.v);
@@ -100,7 +100,7 @@
       if (o.status === 'certain offside') { offside++; continue; }
       const row = { kind: o.kind, score: o.score, q: o.v, status: o.status, counter_assumed: o.counter_assumed, target: o.target };
       if (o.kind === 'shot') Object.assign(row, { xg: o.xg, cont: o.cont, dist_m: o.f.dist * 105 / 120, angle_deg: o.f.angle * 180 / Math.PI, n_tri: o.f.n_tri, gk_m: o.f.gk_d * 105 / 120 });
-      else Object.assign(row, { xp: o.xp, chain: o.xa, dist_m: o.d, loss: o.loss });
+      else Object.assign(row, { xp: o.xp, chain: o.chain, recv: o.recv, value_after: o.xa, dist_m: o.d, loss: o.loss });
       out.push(row);
     }
     out.sort((u, v) => v.q - u.q); const kept = out.filter(r => r.score >= thr).slice(0, top); kept.forEach((r, i) => r.rank = i + 1);

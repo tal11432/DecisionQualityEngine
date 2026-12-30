@@ -136,3 +136,12 @@ def test_frozen_xp_is_the_primary_and_the_recalibration_is_a_switch(monkeypatch)
     s = _sit([100.0, 40.0], mates=[[108.0, 38.0]]); base = S.pass_value(s, [108.0, 38.0])["xp"]
     monkeypatch.setenv("DQ_XP_CAL", "1"); cal = S.pass_value(s, [108.0, 38.0])["xp"]
     monkeypatch.delenv("DQ_XP_CAL"); assert S.pass_value(s, [108.0, 38.0])["xp"] == base and 0.0 < cal < 1.0
+
+
+# ---------------------------------------------------------------- amendment O: a pass is worth the position it creates for the receiver
+def test_a_pass_is_worth_at_least_the_receivers_own_shot(monkeypatch):
+    s = Situation([95.0, 14.0], np.array([[108.0, 18.0], [103.0, 16.0], [117.0, 37.0]]), [np.array([105.0, 44.0])], [117.0, 37.0])
+    o = S.pass_value(s, [105.0, 44.0]); shot = S.core.shot_value(Situation([105.0, 44.0], s.O, s.mates, s.gk))[2]
+    assert o["xa"] == max(o["chain"], shot) and o["xa"] == shot > o["chain"]                  # a free receiver near the penalty spot
+    monkeypatch.setenv("DQ_PASS_VALUE", "chain"); old = S.pass_value(s, [105.0, 44.0])
+    assert old["xa"] == o["chain"] and old["v"] < o["v"]                                        # the previous definition stays reproducible

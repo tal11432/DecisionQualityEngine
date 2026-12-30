@@ -108,7 +108,10 @@ def pass_option_at(s: Situation, p, line=None):
     margin_m = float((line - p[0]) * 105 / 120); status = offside_status(margin_m, p[0], len(O)); d = float(np.hypot(*((p - a) * SC)))
     ft = target_features(a, O, gk, p); mx = M["v17"]["xA_chain_20"] if horizon() == 20 else (M["v16"]["xA_chain_all"] if M["v16"] is not None else M["v6"]["xA_chain"])
     xa = sgm(mx, [ft[k] for k in mx["F"]]); xp = xp_recalibrated(xp_hazard(a, p, O), a[0])
-    return dict(v=xp * xa, xp=xp, xa=xa, d=d, g=ft["dist"] * 105 / 120, margin=margin_m, status=status, target=p)
+    chain, recv = xa, None
+    if os.environ.get("DQ_PASS_VALUE") != "chain" and p[0] >= SHOT_MIN_X:          # amendment O: the position created is worth at least the receiver's own shot from it
+        recv = shot_value(Situation(p, O, s.mates, gk))[2]; xa = max(chain, recv)
+    return dict(v=xp * xa, xp=xp, xa=xa, chain=chain, recv=recv, d=d, g=ft["dist"] * 105 / 120, margin=margin_m, status=status, target=p)
 
 def pass_options(s: Situation):
     """Ground-pass options to every visible teammate 3-40 m away: value = xP x chain value, with offside status. Returns the list unsorted."""
