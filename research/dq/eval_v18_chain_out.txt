@@ -52,3 +52,13 @@ scored 109984 decisions in 3.7 min
 == BOUNDARY at x = 80 (horizon 10 s): decisions at x 70-80 against 80-90 (model-only Q of the option taken; score with A1): 70-80: n=14728, mean Q +0.0060, score median 25, 90th/99th 26/28, gap >= 0.03 xG 3.5%; 80-90: n=10849, mean Q +0.0109, score median 26, 90th/99th 27/31, gap >= 0.03 xG 11.9%
 
 == G-stability per zone (250 decisions, 60 perturbations each: 0.8 m positions; value scales 9% pass, 10% shot, 18% carry)
+   own third: median band width of the score 0.0 points, of the gap 0.0; 98% keep their score tercile in >= 80% of draws => PASS
+   middle: median band width of the score 0.0 points, of the gap 0.0; 99% keep their score tercile in >= 80% of draws => PASS
+   attacking: median band width of the score 1.0 points, of the gap 1.0; 82% keep their score tercile in >= 80% of draws => PASS
+
+== NAMED PROBES (synthetic situations, StatsBomb units; A1 on / model-only)
+   pass into the opponent's feet in our own box (target (18, 41) next to an opponent at (18, 41)): score 25 / 25 (Q -0.000 / -0.000); best option pass score 25; worst real option 22
+   safe 6 m pass to a free centre-back in our own box (target (8, 30)): score 25 / 25 (Q +0.000 / +0.000); best option pass score 25; worst real option 22
+   carry 5 m straight into three opponents in our own box: score 24 / 24 (Q -0.003 / -0.003); best option pass score 25; worst real option 22
+   shot at an almost open goal from 8 units with the keeper out of position: score 100 / 100 (Q +0.932 / +0.932); best option shot score 100; worst real option 41
+   safe 4 m pass to a teammate who has the goal open (teammate at (116, 40)): score 100 / 100 (Q +0.923 / +0.923); best option shot score 100; worst real option 100
