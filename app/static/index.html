@@ -56,8 +56,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   </div>
   <div class="bar" id="calbar" hidden>
     <label>כיול פרספקטיבה, לחצו על פינות ידועות בתמונה:
-      <select id="preset"><option value="box16">פינות הרחבה (16 מ')</option><option value="box6p16" selected>רחבת ה-6 (4 פינות) + פינת רחבת ה-16 (5 נקודות, מדויק יותר)</option><option value="box6">פינות רחבת ה-6 בלבד (4)</option><option value="goal">קורות השער + פינות רחבת ה-6 הקדמיות</option></select></label>
-    <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calstart">התחל כיול</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span id="calmsg" class="mute"></span>
+      <select id="preset"><option value="box16">פינות הרחבה (16 מ')</option><option value="front4" selected>4 הפינות הקדמיות: רחבת ה-6 ורחבת ה-16 (מומלץ)</option><option value="box6p16">רחבת ה-6 (4 פינות) + פינת רחבת ה-16 (5 נקודות, מדויק יותר)</option><option value="box6">פינות רחבת ה-6 בלבד (4)</option><option value="goal">קורות השער + פינות רחבת ה-6 הקדמיות</option></select></label>
+    <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calstart">התחל כיול</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span id="calmsg" class="mute"></span><span class="mute">לחצו רק על פינות שרואים בתמונה. אם אחת לא נראית, בחרו אפשרות אחרת.</span>
   </div>
   <div class="bar" id="tools">
     <button class="tool on" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button>
@@ -102,6 +102,7 @@ const COL={carrier:'#e8b400',mate:'#2457b3',opp:'#c0392b',gk:'#7b2d8b'};
 const PRESETS={box16:{names:['פינת רחבת ה-16 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-16 הרחוקה מהשער, בצד ימין','פינת רחבת ה-16 על קו השער, בצד ימין','פינת רחבת ה-16 על קו השער, בצד שמאל'],pts:[[101.14,16.28],[101.14,63.72],[120,63.72],[120,16.28]]},
  box6:{names:['פינת רחבת ה-6 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-6 הרחוקה מהשער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד שמאל'],pts:[[113.71,29.22],[113.71,50.78],[120,50.78],[120,29.22]]},
  box6p16:{names:['פינת רחבת ה-6 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-6 הרחוקה מהשער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד שמאל','פינת רחבת ה-16 הקרובה אליכם: הפינה הקדמית בצד ימין (אם נראית)'],pts:[[113.71,29.22],[113.71,50.78],[120,50.78],[120,29.22],[101.14,63.72]]},
+ front4:{names:['פינת רחבת ה-6 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-6 הרחוקה מהשער, בצד ימין','פינת רחבת ה-16 הרחוקה מהשער, בצד ימין','פינת רחבת ה-16 הרחוקה מהשער, בצד שמאל'],pts:[[113.71,29.22],[113.71,50.78],[101.14,63.72],[101.14,16.28]]},
  goal:{names:['הקורה השמאלית של השער (בסיסה על הדשא; שמאל של שחקן שפניו לשער)','הקורה הימנית של השער (בסיסה על הדשא)','פינת רחבת ה-6 הקדמית הימנית (הרחוקה מהשער)','פינת רחבת ה-6 הקדמית השמאלית (הרחוקה מהשער)'],pts:[[120,35.69],[120,44.31],[113.71,50.78],[113.71,29.22]]}};
 // ---- homography
 function solveH(src,dst){const rows=[],rhs=[];for(let i=0;i<src.length;i++){const [x,y]=src[i],[u,v]=dst[i];rows.push([x,y,1,0,0,0,-u*x,-u*y]);rhs.push(u);rows.push([0,0,0,x,y,1,-v*x,-v*y]);rhs.push(v)}
@@ -133,12 +134,12 @@ function drawPitch(c,map,lw,dotr,lab){const k=lab?dotr/6:1;const dot=(p,col,l)=>
 function draw(){
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.fillStyle='#2f7a4f';ctx.fillRect(0,0,W,H);
   ctx.setTransform(V.z,0,0,V.z,V.x,V.y);const u=1/cssScale();               // u: canvas units per screen pixel
-  if(img){const f=fit();if(imode()){ctx.globalAlpha=1;ctx.drawImage(img,f.ox,f.oy,img.width*f.s,img.height*f.s)}else{ctx.globalAlpha=document.getElementById('op').value/100;ctx.drawImage(img,0,0,W,H);ctx.globalAlpha=1}}
-  lines(ctx,P2C,1.5*u);
+  if(img){const f=fit();if(imode()||calib){ctx.globalAlpha=1;ctx.drawImage(img,f.ox,f.oy,img.width*f.s,img.height*f.s)}else{ctx.globalAlpha=document.getElementById('op').value/100;ctx.drawImage(img,0,0,W,H);ctx.globalAlpha=1}}
+  if(!calib)lines(ctx,P2C,1.5*u);
   const mark=(q)=>{const f=fit();return [q[0]*f.s+f.ox,q[1]*f.s+f.oy]};
   calPts.forEach((q,i)=>{const c=mark(q);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(c[0],c[1],7*u,0,7);ctx.fill();ctx.fillStyle='#000';ctx.font=`bold ${10*u}px system-ui`;ctx.textAlign='center';ctx.fillText(i+1,c[0],c[1]+3.5*u);ctx.textAlign='start'});
   if(imode()&&adjusting){calImg.forEach((q,i)=>{const c=mark(q);ctx.strokeStyle='#ff9800';ctx.lineWidth=2*u;ctx.strokeRect(c[0]-7*u,c[1]-7*u,14*u,14*u);ctx.fillStyle='#ff9800';ctx.font=`bold ${12*u}px system-ui`;ctx.fillText(i+1,c[0]+9*u,c[1]-8*u)})}
-  drawPitch(ctx,P2C,2.5*u,6*u,true);
+  if(!calib)drawPitch(ctx,P2C,2.5*u,6*u,true);
   document.getElementById('zlab').textContent=V.z>1?`×${V.z.toFixed(1)}`:'';
   if(imode()){mm.hidden=false;mctx.fillStyle='#2f7a4f';mctx.fillRect(0,0,600,400);const m=p=>leftGoal?[600-p[0]/120*600,400-p[1]/80*400]:[p[0]/120*600,p[1]/80*400];lines(mctx,m,1.5);drawPitch(mctx,m,2,5,false)}else mm.hidden=true}
 // ---- automatic person detection: snap a click to the player's feet (detect.js, YOLOX-S in the browser)
