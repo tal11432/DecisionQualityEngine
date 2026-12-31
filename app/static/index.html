@@ -80,12 +80,13 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <div class="bar"><label><input type="checkbox" id="auto" checked> חשב אוטומטית</label><button class="p" id="go">חשב</button></div>
   <div id="msg" class="mute">הניחו את מחזיק הכדור, חברי קבוצה ויריבים.</div>
   <div id="warns"></div>
+  <div id="spacebox" style="border:1px dashed var(--acc);border-radius:8px;padding:8px;margin:8px 0">
+    <label><input type="checkbox" id="spaceauto" checked> מסירה לשטח (ניסיוני): להציג אוטומטית את הטובה ביותר</label> <button class="s" id="spacebtn">חפש</button>
+    <div id="spaceout" style="margin-top:6px"></div>
+  </div>
   <table id="tbl" hidden><thead><tr><th>#</th><th>אפשרות</th><th>ציון</th><th>Q (xG)</th><th>סיכוי</th></tr></thead><tbody></tbody></table>
   <p class="mute" id="foot"></p>
-  <div style="border-top:1px solid var(--line);padding-top:8px">
-    <button class="s" id="spacebtn">חפש מסירה לשטח (ניסיוני)</button>
-    <div id="spaceout" style="margin-top:6px"></div>
-  </div><p class="mute">לחיצה על שורה בטבלה מציגה את האפשרות על התמונה (אפשר כמה שורות); לחיצה נוספת מסתירה אותה.</p>
+<p class="mute">לחיצה על שורה בטבלה מציגה את האפשרות על התמונה (אפשר כמה שורות); לחיצה נוספת מסתירה אותה.</p>
   <p class="mute" style="border-top:1px solid var(--line);padding-top:8px">הציון: 25 = אפשרות שלא משנה כלום בציפייה, 100 = לפחות 0.70 xG, 0 = עלות של 0.231 xG. הציון <b>מאומת רק בשליש ההתקפי</b> (x ≥ 80); בשאר המגרש קראו את הסדר ולא את המספרים. אפשרויות: בעיטה (מ-x ≥ 60) ומסירות קרקע של 3–40 מ' לחברים שסומנו. לא נבחנות: נשיאה, כדור גבוה, כדור עומק, מרכז, כדרור. לא נבדק על ידי מומחים. המודלים אומנו על נתוני StatsBomb הפתוחים (ייחוס: StatsBomb). כל החישוב מתבצע בדפדפן שלכם; שום דבר לא נשלח ולא נשמר.</p>
 </aside>
 </main>
@@ -96,7 +97,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
 let picked=new Set(),adjusting=false,calImg=[],preset0=null,tool='carrier',img=null,x0=60,res=null,sel=-1,drag=null,calib=null,Hc=null,Hi=null,calPts=[];
 const S={carrier:null,mates:[],opps:[],gk:null};
-let space=[];                                          // experimental pass-into-space results drawn on the pitch
+let spaceOn=new Set([0]),space=[];                                          // experimental pass-into-space results drawn on the pitch
 let leftGoal=false;                                     // the attacked goal is on the LEFT of the picture: the pitch is shown rotated by 180 degrees (the model itself always attacks toward x = 120)
 // with the goal on the left, the corner nearest the camera is on the attacker's left, not their right
 function presetFor(name){const P=PRESETS[name];if(!leftGoal||name!=='box6p16')return P;const names=P.names.slice(),pts=P.pts.slice();names[4]=names[4].replace('בצד ימין','בצד שמאל');pts[4]=[pts[4][0],80-pts[4][1]];return {names,pts}}
@@ -136,7 +137,7 @@ function drawPitch(c,map,lw,dotr,lab){const k=lab?dotr/6:1;const dot=(p,col,l)=>
   if(res&&S.carrier)res.options.forEach((o,i)=>{if(!picked.has(key(o))&&!(i===sel))return;const a=map(S.carrier),t=map(o.target),col=scoreColor(o.score);c.strokeStyle=col;c.lineWidth=(i===sel?2:1)*lw*(lab?1.2*k:1);c.globalAlpha=i===sel?1:.85;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(t[0],t[1]);c.stroke();
     const ang=Math.atan2(t[1]-a[1],t[0]-a[0]),hs=lab?11*k:5;c.fillStyle=col;c.beginPath();c.moveTo(t[0],t[1]);c.lineTo(t[0]-hs*Math.cos(ang-.4),t[1]-hs*Math.sin(ang-.4));c.lineTo(t[0]-hs*Math.cos(ang+.4),t[1]-hs*Math.sin(ang+.4));c.fill();c.globalAlpha=1;
     if(lab){const f=o.kind==='shot'?.45:.5,mx=a[0]+(t[0]-a[0])*f,my=a[1]+(t[1]-a[1])*f-(o.kind==='shot'?22*k:0);c.font=`bold ${16*k}px system-ui`;const tx=o.kind==='shot'?'בעיטה '+o.score:''+o.score,w=c.measureText(tx).width+10*k;c.fillStyle='rgba(0,0,0,.65)';c.fillRect(mx-w/2,my-12*k,w,23*k);c.fillStyle='#fff';c.textAlign='center';c.fillText(tx,mx,my+5*k);c.textAlign='start'}});
-  if(S.carrier)space.forEach((r,i)=>{const a=map(S.carrier),t=map(r.target),m=map(r.receiver),u=lab?k:.5;c.save();c.strokeStyle='#4fe3ff';c.lineWidth=2.5*u;c.setLineDash([8*u,6*u]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([2*u,5*u]);c.strokeStyle='#fff';c.beginPath();c.moveTo(m[0],m[1]);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([]);c.strokeStyle='#4fe3ff';c.lineWidth=3*u;c.beginPath();c.arc(t[0],t[1],10*u,0,7);c.stroke();
+  if(S.carrier)space.forEach((r,i)=>{if(!spaceOn.has(i))return;const a=map(S.carrier),t=map(r.target),m=map(r.receiver),u=lab?k:.5;c.save();c.strokeStyle='#4fe3ff';c.lineWidth=2.5*u;c.setLineDash([8*u,6*u]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([2*u,5*u]);c.strokeStyle='#fff';c.beginPath();c.moveTo(m[0],m[1]);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([]);c.strokeStyle='#4fe3ff';c.lineWidth=3*u;c.beginPath();c.arc(t[0],t[1],10*u,0,7);c.stroke();
     if(lab){c.font=`bold ${13*k}px system-ui`;c.textAlign='center';const tx=`${i+1}: ${r.score}`,w=c.measureText(tx).width+8*k;c.fillStyle='rgba(0,0,0,.7)';c.fillRect(t[0]-w/2,t[1]-30*k,w,18*k);c.fillStyle='#4fe3ff';c.fillText(tx,t[0],t[1]-17*k);c.textAlign='start'}c.restore()});
   S.opps.forEach(p=>{dot(p,COL.opp);if(p.down){const q=map(p);c.strokeStyle='#fff';c.lineWidth=dotr/2.5;c.beginPath();c.moveTo(q[0]-dotr*1.5,q[1]+dotr*1.5);c.lineTo(q[0]+dotr*1.5,q[1]-dotr*1.5);c.stroke()}});S.mates.forEach(p=>dot(p,COL.mate));dot(S.gk,COL.gk,'GK');dot(S.carrier,COL.carrier,'')}
 function draw(){
@@ -202,7 +203,7 @@ function release(e,cancelled){if(!pts.has(e.pointerId))return;pts.delete(e.point
   tap=null;pan=null}
 cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointercancel',e=>release(e,true));
 document.getElementById('zin').onclick=()=>zoomAt([W/2,H/2],V.z*1.5);document.getElementById('zout').onclick=()=>zoomAt([W/2,H/2],V.z/1.5);document.getElementById('zfit').onclick=()=>{V.z=1;V.x=V.y=0;draw()};
-document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b))});
+document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));if(tool!=='target')autoSpace()});
 document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
 document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;document.getElementById('calbar').hidden=false;document.getElementById('calmsg').textContent='אם התמונה אלכסונית: לחצו "התחל כיול".';draw()};im.src=u};
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
@@ -227,15 +228,19 @@ document.getElementById('go').onclick=run;let timer=null;
 function schedule(){if(document.getElementById('auto').checked){clearTimeout(timer);timer=setTimeout(run,250)}}
 function changed(){space=[];document.getElementById('spaceout').innerHTML='';draw();schedule()}
 const scene=()=>({carrier:S.carrier,teammates:S.mates,opponents:S.opps.map(p=>[p[0],p[1]]),keeper:S.gk});
-function showSpace(list){space=list;const el=document.getElementById('spaceout');
+function showSpace(list){space=list;spaceOn=new Set([0]);const el=document.getElementById('spaceout');
   if(!list.length){el.innerHTML='<div class="mute">אין חבר קבוצה שיכול לקבל (כולם בנבדל או לא סומנו).</div>';draw();return}
-  el.innerHTML=list.map((r,i)=>{const g=[120,40],d=Math.hypot((r.target[0]-g[0])*105/120,(r.target[1]-g[1])*68/80);return `<div style="margin:6px 0"><b style="color:${scoreColor(r.score)}">${list.length>1?(i+1)+'. ':''}ציון ${r.score}</b> — מסירה לנקודה ${d.toFixed(0)} מ' מהשער<div class="mute" style="font-size:12px">כדור ${r.ball_m.toFixed(0)} מ', המקבל רץ ${r.run_m.toFixed(0)} מ', סיכוי להגיע ראשון ולקבל ${Math.round(r.p*100)}%, xG מהנקודה ${r.xg.toFixed(2)}${r.status.startsWith('DOUBT')?', נבדל בספק':''}</div></div>`}).join('')+'<div class="warn">ניסיוני: ההנחות (כולם מתחילים מעמידה ורצים באותה מהירות) לא אומתו מול נתונים. הציון הזה לא משתווה ישירות לציונים בטבלה, ונוטה להיות אופטימי.</div>';draw()}
+  el.innerHTML=list.map((r,i)=>{const g=[120,40],d=Math.hypot((r.target[0]-g[0])*105/120,(r.target[1]-g[1])*68/80);return `<div class="sp" data-i="${i}" style="margin:6px 0;cursor:pointer"><b style="color:${scoreColor(r.score)}">${list.length>1?(i+1)+'. ':''}ציון ${r.score}</b> — מסירה לנקודה ${d.toFixed(0)} מ' מהשער<div class="mute" style="font-size:12px">כדור ${r.ball_m.toFixed(0)} מ', המקבל רץ ${r.run_m.toFixed(0)} מ', סיכוי להגיע ראשון ולקבל ${Math.round(r.p*100)}%, xG מהנקודה ${r.xg.toFixed(2)}${r.status.startsWith('DOUBT')?', נבדל בספק':''}</div></div>`}).join('')+'<div class="warn">ניסיוני: ההנחות (כולם מתחילים מעמידה ורצים באותה מהירות) לא אומתו מול נתונים. הציון הזה לא משתווה ישירות לציונים בטבלה, ונוטה להיות אופטימי.'+(list.length>1?' לחיצה על שורה מציגה או מסתירה אותה על התמונה.':'')+'</div>';
+  el.querySelectorAll('.sp').forEach(d=>d.onclick=()=>{const i=+d.dataset.i;spaceOn.has(i)?spaceOn.delete(i):spaceOn.add(i);draw()});draw()}
+function autoSpace(){if(!document.getElementById('spaceauto').checked||tool==='target'||!S.carrier||!S.mates.length){return}
+  try{showSpace(DS.spaceSearch(scene(),3))}catch(e){space=[];document.getElementById('spaceout').innerHTML=''}}
+document.getElementById('spaceauto').onchange=e=>{if(e.target.checked)autoSpace();else{space=[];document.getElementById('spaceout').innerHTML='';draw()}};
 document.getElementById('spacebtn').onclick=()=>{if(!S.carrier){document.getElementById('spaceout').innerHTML='<div class="err">הניחו את מחזיק הכדור.</div>';return}
   try{showSpace(DS.spaceSearch(scene(),3))}catch(e){document.getElementById('spaceout').innerHTML=`<div class="err">${hebErr(e.message)}</div>`}};
 function run(){const msg=document.getElementById('msg');
   if(!S.carrier){msg.textContent='הניחו את מחזיק הכדור.';msg.className='mute';return}
   try{res=DS.scoreSituation({carrier:S.carrier,teammates:S.mates,opponents:S.opps.map(p=>Object.assign([p[0],p[1]],{down:!!p.down})),keeper:S.gk,threshold:+th.value,top:10});
-    sel=-1;const ks=new Set(res.options.map(key));picked=new Set([...picked].filter(k=>ks.has(k)));render();draw()}
+    sel=-1;const ks=new Set(res.options.map(key));picked=new Set([...picked].filter(k=>ks.has(k)));render();draw();autoSpace()}
   catch(err){msg.textContent=hebErr(err.message);msg.className='err';res=null;render();draw()}}
 const HEB=[[/^the ball carrier is in the (.+) zone/,m=>`מחזיק הכדור נמצא ב${{'own third':'שליש שלנו','middle':'אמצע המגרש'}[m[1]]||m[1]}: באזור הזה הציון לא מאומת (ההבדלים בין אפשרויות הם אלפיות xG); קראו את הסדר ולא את המספרים`],
  [/^no shot option below x = 60/,()=>'אין אפשרות בעיטה מתחת ל-x = 60'],[/^no opposing keeper marked/,()=>'לא סומן שוער יריב: מניחים אותו ב-(118, 40) לצורך הבעיטה'],
