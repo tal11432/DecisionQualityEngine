@@ -4,6 +4,9 @@
 
 Upload a screenshot (optional), choose which part of the pitch it shows or calibrate the perspective from known pitch corners (4-5 clicks), and mark the ball carrier, teammates, opponents and the opposing keeper (drag to move, right-click to delete). Choose whether the attacked goal is on the right or the left of the picture. The app scores every option it can see (a shot from x >= 60 and ground passes of 3-40 m to the marked teammates) and lists up to 10 above the score threshold; click rows in the table to draw them on the image.
 
+## Pass into space (experimental)
+The button under the table searches a grid of targets in the attacking half for the best ground pass into space; the "check a point" tool evaluates one tapped spot. It rests on unfitted assumptions (everyone starts standing and runs at the same speed) and is separate from the Decision Score (amendment S).
+
 ## On a phone
 The page adapts to a narrow screen (the image stays on screen while you scroll the table). Tap to place, drag to move, two fingers to zoom and pan; the "מחק" (delete) and "שוכב" (lying) buttons replace right-click and double-click. A phone needs the page hosted somewhere (or the artifact link, where automatic detection is blocked); detection downloads 36 MB on first use.
 

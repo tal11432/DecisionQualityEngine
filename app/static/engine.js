@@ -116,6 +116,36 @@
     res.options.forEach(o => { const a = m.get(K(o)); if (a) { o.score_alt = a.score; o.q_alt = a.q; } });
     res.down = down.filter(Boolean).length; res.warnings.push('down players: ' + res.down); return res;
   }
-  const api = { scoreSituation, qToScore, allOptions, xpHazard, shotValue };
+  // ---------------- EXPERIMENTAL: pass into space (amendment S). Physics assumptions, not fitted and not validated; separate from the Decision Score.
+  const SPACE = { run: 6.5, react: 0.2, oppReact: 0.5, keeperReach: 1.0, vMin: 8, vMax: 18 };
+  const metres = (a, b) => hyp((a[0] - b[0]) * SC[0], (a[1] - b[1]) * SC[1]), logistic = z => 1 / (1 + Math.exp(-z));
+  function spaceSetup(payload) {
+    const a = checkPt(payload.carrier, 'carrier'), mates = (payload.teammates || []).map(m => checkPt(m, 'teammate')), opps = (payload.opponents || []).map(o => checkPt(o, 'opponent'));
+    const gkIn = payload.keeper ? checkPt(payload.keeper, 'keeper') : null, gk = gkIn || DEFAULT_GK, O = opps.concat(gkIn ? [gkIn] : []);
+    if (!O.length) throw new Error('place at least one opponent (or the opposing keeper)');
+    const line = offsideLine(a, O), live = mates.map(p => ({ p, status: offsideStatus((line - p[0]) * 105 / 120, p[0], O.length) })).filter(m => m.status !== 'certain offside');
+    return { a, mates, gk, hasGk: !!gkIn, O, live };
+  }
+  function spaceAt(S, t) {
+    if (!S.live.length) return null;
+    let best = null; for (const m of S.live) { const d = metres(m.p, t); if (!best || d < best.d) best = { d, m }; }
+    const ballM = metres(S.a, t), tAtt = SPACE.react + best.d / SPACE.run, tBall = Math.min(Math.max(tAtt, ballM / SPACE.vMax), ballM / SPACE.vMin);
+    const arrive = Math.max(tBall, tAtt); let tOpp = Infinity;
+    S.O.forEach((o, i) => { const reach = (S.hasGk && i === S.O.length - 1) ? SPACE.keeperReach : 0; tOpp = Math.min(tOpp, SPACE.oppReact + Math.max(0, metres(o, t) - reach) / SPACE.run); });
+    const move = o => { const d = metres(o, t), go = Math.min(Math.max(0, arrive - SPACE.oppReact) * SPACE.run, Math.max(0, d - 1)), f = d > 0 ? go / d : 0; return [o[0] + (t[0] - o[0]) * f, o[1] + (t[1] - o[1]) * f]; };
+    const moved = S.O.map(move), gkMoved = S.hasGk ? moved[moved.length - 1] : S.gk;
+    const lane = xpHazard(S.a, t, S.O), win = logistic((tOpp - arrive) / 0.25), reachP = logistic((tBall + 0.4 - tAtt) / 0.2), p = lane * win * reachP;
+    const shot = shotValue(t, moved, gkMoved), chain = sgm(M.xa, feat(M.xa, targetFeatures(S.a, moved, gkMoved, t))), value = Math.max(chain, shot.total);
+    const loss = lossDanger(t, S.O, S.mates, 'pass').L, q = p * value - (1 - p) * loss;
+    return { target: t, receiver: best.m.p, status: best.m.status, p, lane, win, xg: shot.xg, value, q, score: qToScore(q), ball_m: ballM, run_m: best.d };
+  }
+  function spacePoint(payload, target) { return spaceAt(spaceSetup(payload), checkPt(target, 'target')); }
+  function spaceSearch(payload, n) {
+    const S = spaceSetup(payload), all = [];
+    for (let x = 60; x <= 117; x += 1) for (let y = 4; y <= 76; y += 1) { if (metres(S.a, [x, y]) < 3) continue; const r = spaceAt(S, [x, y]); if (r) all.push(r); }
+    all.sort((u, v) => v.q - u.q); const out = []; for (const r of all) { if (out.every(k => metres(k.target, r.target) >= 4)) out.push(r); if (out.length >= (n || 3)) break; }
+    return out;
+  }
+  const api = { spaceSearch, spacePoint, scoreSituation, qToScore, allOptions, xpHazard, shotValue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
