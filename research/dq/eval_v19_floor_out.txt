@@ -1,0 +1,59 @@
+pass value: amendment O | Euro 2024 attacking-third decisions 15373
+best differs from taken: 13644; share of all decisions with gap >= 0.03: 52.4%
+
+== short (no pass over 15 m), sigma 0.80 m
+   gap [0, 0.005): pool 373, sampled 200, stability 0.730
+   gap [0.005, 0.01): pool 327, sampled 200, stability 0.878
+   gap [0.01, 0.02): pool 576, sampled 200, stability 0.899
+   gap [0.02, 0.03): pool 502, sampled 200, stability 0.942
+   gap [0.03, 0.05): pool 768, sampled 200, stability 0.968
+   gap [0.05, 0.08): pool 709, sampled 200, stability 0.978
+   gap [0.08, 0.12): pool 499, sampled 200, stability 0.988
+   gap [0.12, 0.2): pool 423, sampled 200, stability 0.989
+   gap [0.2, inf): pool 234, sampled 200, stability 0.994
+   FLOOR* = 0.02; decisions of this class above it: 20.4% of all decisions
+
+== long (a pass over 15 m involved), sigma 1.98 m
+   gap [0, 0.005): pool 386, sampled 200, stability 0.757
+   gap [0.005, 0.01): pool 650, sampled 200, stability 0.886
+   gap [0.01, 0.02): pool 1459, sampled 200, stability 0.935
+   gap [0.02, 0.03): pool 1310, sampled 200, stability 0.963
+   gap [0.03, 0.05): pool 2028, sampled 200, stability 0.970
+   gap [0.05, 0.08): pool 1684, sampled 200, stability 0.991
+   gap [0.08, 0.12): pool 936, sampled 200, stability 0.994
+   gap [0.12, 0.2): pool 580, sampled 200, stability 0.996
+   gap [0.2, inf): pool 200, sampled 200, stability 0.996
+   FLOOR* = 0.01; decisions of this class above it: 53.3% of all decisions
+pass value: chain (control) | Euro 2024 attacking-third decisions 15373
+best differs from taken: 12778; share of all decisions with gap >= 0.03: 19.1%
+
+== short (no pass over 15 m), sigma 0.80 m
+   gap [0, 0.005): pool 1056, sampled 200, stability 0.762
+   gap [0.005, 0.01): pool 919, sampled 200, stability 0.920
+   gap [0.01, 0.02): pool 1117, sampled 200, stability 0.941
+   gap [0.02, 0.03): pool 728, sampled 200, stability 0.966
+   gap [0.03, 0.05): pool 669, sampled 200, stability 0.964
+   gap [0.05, 0.08): pool 342, sampled 200, stability 0.985
+   gap [0.08, 0.12): pool 190, sampled 190, stability 0.972
+   gap [0.12, 0.2): pool 150, sampled 150, stability 0.983
+   gap [0.2, inf): pool 96, sampled 96, stability 0.991
+   FLOOR* = 0.005; decisions of this class above it: 27.4% of all decisions
+
+== long (a pass over 15 m involved), sigma 1.98 m
+   gap [0, 0.005): pool 1174, sampled 200, stability 0.832
+   gap [0.005, 0.01): pool 1620, sampled 200, stability 0.952
+   gap [0.01, 0.02): pool 2166, sampled 200, stability 0.984
+   gap [0.02, 0.03): pool 1062, sampled 200, stability 0.992
+   gap [0.03, 0.05): pool 896, sampled 200, stability 0.991
+   gap [0.05, 0.08): pool 386, sampled 200, stability 0.988
+   gap [0.08, 0.12): pool 111, sampled 111, stability 0.993
+   gap [0.12, 0.2): pool 60, sampled 60, stability 0.994
+   gap [0.2, inf): pool 36, sampled 36, stability 0.995
+   FLOOR* = 0.005; decisions of this class above it: 41.2% of all decisions
+gap>=0.03: 52.4% of all attacking-third decisions
+gap>=0.05: 34.2% of all attacking-third decisions
+gap>=0.06: 27.7% of all attacking-third decisions
+gap>=0.07: 22.8% of all attacking-third decisions
+gap>=0.08: 18.7% of all attacking-third decisions
+gap>=0.1: 12.7% of all attacking-third decisions
+gap>=0.12: 9.3% of all attacking-third decisions
