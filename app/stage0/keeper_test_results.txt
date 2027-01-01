@@ -1,0 +1,3 @@
+Goalkeeper in single frames (SoccerNet Game State, 2 frames of each of 20 sequences per split, automatic pitch calibration). Rule chosen on 'valid', checked on 'test'.
+current valid (17, 25, 7) test (9, 24, 4)
+(17.2, 20, -4, (16, 3, 1, 0.5, 92, 14, 4, -100)) -> test (16, 24, 2)

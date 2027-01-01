@@ -3,7 +3,7 @@
    Input picture: {data: RGBA bytes, w, h}. `calib` (optional): {toPitch: 3x3 image -> metres in the attacking frame, confident} from pitch.js; people are filtered by pitch bounds only when it is confident. Nothing here was fitted; settings were chosen on data/playerset/valid. */
 (function (root) {
   const TW = 416, TH = 544;
-  const CFG = { workWidth: 1600, personConf: 0.25, oddShirt: 28, otherShirt: 34, cap: 30 };
+  const CFG = { workWidth: 1600, personConf: 0.25, oddShirt: 16, otherShirt: 34, cap: 30, nmsIou: 0.55, nmsIn: 0.8, grass: 0.25, doubt: 0.7 };
 
   // bilinear sample of the source window (sx, sy, sw, sh) into the model's BGR tensor; outside the picture stays grey
   function tensor(img, sx, sy, sw, sh) {
@@ -28,7 +28,7 @@
   const inter = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
   function nms(list) {
     list.sort((a, b) => b.score - a.score); const keep = [];
-    for (const d of list) if (keep.every(k => { const i = inter(k.box, d.box); return i / (area(k.box) + area(d.box) - i + 1e-9) < 0.55 && i / (Math.min(area(k.box), area(d.box)) + 1e-9) < 0.8; })) keep.push(d);
+    for (const d of list) if (keep.every(k => { const i = inter(k.box, d.box); return i / (area(k.box) + area(d.box) - i + 1e-9) < CFG.nmsIou && i / (Math.min(area(k.box), area(d.box)) + 1e-9) < CFG.nmsIn; })) keep.push(d);
     return keep;
   }
   const isGrass = (r, g, b) => g > r * 1.03 && g > b * 1.12 && g > 40;
@@ -75,14 +75,17 @@
     let done = 0; const total = xs.length * ys.length;
     for (const y of ys) for (const x of xs) { onStatus && onStatus(`מחפש שחקנים... ${++done}/${total}`); await infer(img, run, x, y, sw, sh, out); }
     // people standing on the pitch
-    let people = nms(out.people).filter(p => { const b = p.box, fx = (b[0] + b[2]) / 2, fy = b[3], bw = b[2] - b[0], bh = b[3] - b[1];
-      if (grassAround(img, fx, fy, Math.max(8, bw), Math.max(6, bh * 0.2)) < 0.25) return false;
-      if (calib && calib.toPitch && calib.confident) { const q = project(calib.toPitch, [fx, fy]); if (!(q[0] > -4 && q[0] < 106.5 && q[1] > -1.5 && q[1] < 69.5)) return false; }
-      return true; });
+    const onGrass = nms(out.people).filter(p => { const b = p.box; return grassAround(img, (b[0] + b[2]) / 2, b[3], Math.max(8, b[2] - b[0]), Math.max(6, (b[3] - b[1]) * 0.2)) >= CFG.grass; });
+    let people = onGrass, doubt = false;
+    if (calib && calib.toPitch && calib.confident) {
+      const inside = onGrass.filter(p => { const q = project(calib.toPitch, [(p.box[0] + p.box[2]) / 2, p.box[3]]); return q[0] > -4 && q[0] < 106.5 && q[1] > -1.5 && q[1] < 69.5; });
+      // hardly anyone who stands on grass is off a football pitch: if the calibration says many are, it is the calibration that is wrong
+      doubt = onGrass.length >= 4 && inside.length < CFG.doubt * onGrass.length; if (!doubt) people = inside;
+    }
     const players = people.map(p => { const b = p.box, wide = b[2] - b[0] > 1.2 * (b[3] - b[1]);
       return { box: b, score: p.score, down: wide, foot: wide ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, b[3]], color: shirt(img, b) }; });
     const r = { players, centres: fixedCentres || teams(players.map(p => p.color)) };     // in a video the first frame's kit colours are kept
-    assignTeams(r, calib);
+    r.doubt = doubt; assignTeams(r, doubt ? null : calib);
     return r;
   }
   /* team 0 / 1 by shirt; what matches neither is the keeper (inside the penalty area, closest to the goal) or an official */
@@ -90,11 +93,13 @@
     const c = r.centres;
     r.players.forEach(p => { p.team = null; p.role = 'other'; if (!c || !p.color) return; const d = [dist(p.color, c[0]), dist(p.color, c[1])], t = d[0] <= d[1] ? 0 : 1; if (d[t] < CFG.otherShirt) { p.team = t; p.role = 'player'; } });
     if (!calib || !calib.toPitch) return;
+    // the keeper stands nearest his goal line: position counts for more than the shirt, which only has to differ somewhat from both kits (rule chosen on annotated frames, stage0/keeper_test_results.txt)
     let gk = null;
     for (const p of r.players) { const q = project(calib.toPitch, p.foot); p.pitch = q; if (q[0] < 92 || Math.abs(q[1] - 34) > 14) continue;
       // no colour at all means the kit is as green as the grass (it was masked out): that is odd too
-      const odd = !c ? 0 : !p.color ? CFG.oddShirt : Math.min(dist(p.color, c[0]), dist(p.color, c[1])); if (odd < CFG.oddShirt) continue;
-      const value = odd - 2 * (105 - q[0]) - Math.abs(q[1] - 34); if (!gk || value > gk.value) gk = { p, value }; }
+      const odd = !c || !p.color ? 30 : Math.min(dist(p.color, c[0]), dist(p.color, c[1]));
+      const value = 0.5 * Math.min(odd, 60) - 3 * (105 - q[0]) - Math.abs(q[1] - 34); if (!gk || value > gk.value) gk = { p, value, odd }; }
+    if (gk && gk.odd < CFG.oddShirt) gk = null;
     if (gk) { gk.p.role = 'gk'; gk.p.team = null; }
   }
   /* mate / opp / gk for a given carrier (index into r.players): the carrier's shirt is "us", attacking the visible goal */

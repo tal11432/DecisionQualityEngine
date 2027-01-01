@@ -26,9 +26,10 @@
     let gk = null; const times = new Set(); for (const tr of state.tracks) for (const q of tr.samples) times.add(q.t);
     for (const tr of state.tracks) { tr.team = null; tr.gk = false; for (const q of tr.samples) q.team = centres && q.color ? (Math.min(colourGap(q.color, centres[0]), colourGap(q.color, centres[1])) < S.CFG.otherShirt ? S.nearer(q.color, centres) : null) : null;
       const col = median(tr.colours), gap = centres && col ? Math.min(colourGap(col, centres[0]), colourGap(col, centres[1])) : null; tr.team = gap !== null && gap < S.CFG.otherShirt ? S.nearer(col, centres) : null;
-      // the keeper: an odd kit, seen for a fair part of the clip, closest to the middle of the goal
-      const p = median(tr.samples.map(q => q.p)), odd = gap === null ? S.CFG.oddShirt : gap;
-      if (centres && p && tr.samples.length >= Math.max(3, 0.25 * times.size) && p[0] > 92 && Math.abs(p[1] - 34) < 14 && odd >= S.CFG.oddShirt) { const value = -Math.hypot(105 - p[0], p[1] - 34); if (!gk || value > gk.value) gk = { tr, value }; } }
+      // the keeper: in front of the goal, nearest the goal line, in a shirt that differs from both kits (the same rule as for one picture, squad.js)
+      const p = median(tr.samples.map(q => q.p)), odd = gap === null ? 30 : gap;
+      if (centres && p && tr.samples.length >= Math.max(3, 0.25 * times.size) && p[0] > 92 && Math.abs(p[1] - 34) < 14) { const value = 0.5 * Math.min(odd, 60) - 3 * (105 - p[0]) - Math.abs(p[1] - 34); if (!gk || value > gk.value) gk = { tr, value, odd }; } }
+    if (gk && gk.odd < S.CFG.oddShirt) gk = null;
     if (gk) { gk.tr.gk = true; gk.tr.team = null; }
     state.centres = centres; return state;
   }

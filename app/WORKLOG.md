@@ -3,8 +3,6 @@
 Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the weekly Claude limit). Each item: measure first, change, measure again, commit.
 
 ## Queue (most valuable first)
-3. Player detection: misses of small far players; officials counted as players
-4. Goalkeeper detection in single images
 5. End-to-end browser smoke tests kept in the repo (image, video, live)
 6. Usability: clear Hebrew messages (real cause on detector failure), short how-to, save/export a result picture, phone layout of video/live
 7. Pitch calibration: confident-but-wrong cases
@@ -14,3 +12,5 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 ## Done
 - Team classification: new colour descriptor, kits pooled over the clip/match. Held out: 94.9% -> 95.9% right team, officials given a team 61% -> 39%. No change on the two video clips (tracking swaps dominate there).
 - Attack direction: fitted evidence score instead of one rule (held-out single frames 71% -> 75-76%; with accumulation, 93% right where it decides, 29/35 sequences).
+- Players: wrong calibration no longer deletes them (dev 79 -> 83.4% found). Small far players unchanged (more tiles / lower threshold did not pay).
+- Goalkeeper: new rule; held out 9/24 -> 16/24 found, wrong 4 -> 2.
