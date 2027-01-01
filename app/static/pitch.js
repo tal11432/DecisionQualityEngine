@@ -76,7 +76,8 @@
   let stamp = null, round = 0;
   // pixels per metre (largest and smallest) of the mapping at a world point: rejects pitches squashed onto a single line
   function stretch(H, x, y) { const p = proj(H, x, y), a = (H[0] - H[6] * p[0]) / p[2], b = (H[1] - H[7] * p[0]) / p[2], c = (H[3] - H[6] * p[1]) / p[2], d = (H[4] - H[7] * p[1]) / p[2], q = a * a + b * b + c * c + d * d, det = Math.abs(a * d - b * c), smax = Math.sqrt((q + Math.sqrt(Math.max(0, q * q - 4 * det * det))) / 2); return [smax, det / smax, p[2]]; }
-  function plausible(H) { const [hi, lo, z] = stretch(H, 97, 34); return z > 0.02 && lo > 1.2 && hi < 120 && hi / lo < 14; }
+  function plausibleAt(H, x, y) { const [hi, lo, z] = stretch(H, x, y); return z > 0.02 && lo > 1.2 && hi < 120 && hi / lo < 14; }
+  const plausible = H => plausibleAt(H, 97, 34);
   function score(H, near, field, w, h, step, collect) {
     let hit = 0, miss = 0; if (!stamp || stamp.length < w * h) stamp = new Int32Array(w * h); round++;
     for (const sg of SEGS) {
@@ -139,23 +140,92 @@
     return H;
   }
 
+  /* ---------------- the view of the centre circle, where there is no penalty area to hold on to: the circle is found as an ellipse, and together with the halfway line
+     and the far touchline it fixes the mapping. The attack is taken to go to the right of the picture (no goal is in view). */
+  function conicThrough(pts) {     // least squares a x2 + b xy + c y2 + d x + e y + f = 0 with a + c = 1, on centred and scaled points; returned as a symmetric 3x3 in pixels
+    let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= pts.length; my /= pts.length; const k = 200;
+    const A = []; for (let i = 0; i < 5; i++) A.push(new Array(6).fill(0));
+    for (const p of pts) { const x = (p[0] - mx) / k, y = (p[1] - my) / k, r = [x * x - y * y, x * y, x, y, 1], v = -y * y; for (let i = 0; i < 5; i++) { for (let j = 0; j < 5; j++) A[i][j] += r[i] * r[j]; A[i][5] += r[i] * v; } }
+    const s = solve(A, 5); if (!s) return null; const [a, b, d, e, f] = s, c = 1 - a; if (b * b - 4 * a * c >= 0) return null;
+    const Q = [a / k / k, b / 2 / k / k, d / 2 / k, b / 2 / k / k, c / k / k, e / 2 / k, d / 2 / k, e / 2 / k, f];
+    // back to pixel coordinates: Q' = T^t Q T with T the shift by (-mx, -my)
+    const q02 = Q[2] - Q[0] * mx - Q[1] * my, q12 = Q[5] - Q[3] * mx - Q[4] * my, q22 = Q[8] - 2 * (Q[2] * mx + Q[5] * my) + Q[0] * mx * mx + 2 * Q[1] * mx * my + Q[4] * my * my;
+    return [Q[0], Q[1], q02, Q[3], Q[4], q12, q02, q12, q22];
+  }
+  const polar = (Q, p) => [Q[0] * p[0] + Q[1] * p[1] + Q[2] * p[2], Q[3] * p[0] + Q[4] * p[1] + Q[5] * p[2], Q[6] * p[0] + Q[7] * p[1] + Q[8] * p[2]];
+  const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // distance of a pixel from the conic (first-order)
+  const offConic = (Q, x, y) => { const l = polar(Q, [x, y, 1]); return Math.abs(l[0] * x + l[1] * y + l[2]) / (2 * Math.hypot(l[0], l[1]) + 1e-12); };
+  function conicCut(Q, line) {     // the two points of the line [a, b, c] on the conic
+    const [a, b, c] = line, n2 = a * a + b * b, o = [-a * c / n2, -b * c / n2, 1], d = [-b / Math.sqrt(n2), a / Math.sqrt(n2), 0], qd = polar(Q, d), qo = polar(Q, o);
+    const A = d[0] * qd[0] + d[1] * qd[1], B = d[0] * qo[0] + d[1] * qo[1], C = o[0] * qo[0] + o[1] * qo[1] + qo[2], D = B * B - A * C; if (D <= 0 || !A) return null;
+    return [(-B - Math.sqrt(D)) / A, (-B + Math.sqrt(D)) / A].map(t => [o[0] + t * d[0], o[1] + t * d[1]]);
+  }
+  function ellipses(line, w, h, lines) {
+    const long = lines.filter(l => l.len > 0.3 * w), rest = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (line[y * w + x] && !long.some(l => Math.abs(l.a * x + l.b * y + l.c) < 4)) rest[y * w + x] = 1;
+    // connected pieces (with a gap of a couple of pixels): the circle comes apart where lines and players cross it
+    const grown = dilate(rest, w, h, 2), seen = new Uint8Array(w * h), comps = [], all = [];
+    for (let i = 0; i < w * h; i++) { if (!grown[i] || seen[i]) continue; const stack = [i], pts = []; seen[i] = 1; let x0 = w, x1 = 0, y0 = h, y1 = 0;
+      while (stack.length) { const j = stack.pop(), x = j % w, y = (j - x) / w; if (rest[j]) { pts.push([x, y]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        for (const m of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) if (m >= 0 && m < w * h && grown[m] && !seen[m]) { seen[m] = 1; stack.push(m); } }
+      if (pts.length >= 30 && Math.hypot(x1 - x0, y1 - y0) >= 45) comps.push(pts); }
+    comps.sort((a, b) => b.length - a.length); comps.length = Math.min(comps.length, 10); for (const c of comps) for (let i = 0; i < c.length; i += 2) all.push(c[i]);
+    const out = [], tryFit = set => {
+      let Q = conicThrough(set.flat()); if (!Q) return; let inl;
+      for (let pass = 0; pass < 2; pass++) { inl = all.filter(p => offConic(Q, p[0], p[1]) < (pass ? 2.5 : 5)); if (inl.length < 40) return; const Q2 = conicThrough(inl); if (!Q2) return; Q = Q2; }
+      inl = all.filter(p => offConic(Q, p[0], p[1]) < 2.5); let cx = 0, cy = 0; const D = Q[0] * Q[4] - Q[1] * Q[1]; cx = (Q[1] * Q[5] - Q[4] * Q[2]) / D; cy = (Q[1] * Q[2] - Q[0] * Q[5]) / D;
+      const wide = conicCut(Q, [0, 1, -cy]), tall = conicCut(Q, [1, 0, -cx]); if (!wide || !tall) return; const rx = Math.abs(wide[1][0] - wide[0][0]) / 2, ry = Math.abs(tall[1][1] - tall[0][1]) / 2;
+      if (rx < 0.12 * w || rx > 1.2 * w || ry < 25 || rx < 1.3 * ry) return;     // the centre circle seen from the side: large and flat
+      const bins = new Set(); for (const p of inl) bins.add(Math.floor((Math.atan2((p[1] - cy) / ry, (p[0] - cx) / rx) + Math.PI) / (2 * Math.PI) * 36) % 36);
+      if (bins.size >= 20) out.push({ Q, cx, cy, value: bins.size * Math.sqrt(inl.length) });
+    };
+    for (let i = 0; i < comps.length; i++) { tryFit([comps[i]]); for (let j = i + 1; j < comps.length; j++) { tryFit([comps[i], comps[j]]); for (let k = j + 1; k < Math.min(comps.length, 7); k++) tryFit([comps[i], comps[j], comps[k]]); } }
+    out.sort((a, b) => b.value - a.value); const kept = []; for (const e of out) if (kept.length < 3 && !kept.some(k => Math.hypot(k.cx - e.cx, k.cy - e.cy) < 20)) kept.push(e);
+    return kept;
+  }
+  function centreCandidates(line, near, field, w, h, lines) {
+    const out = [];
+    for (const { Q, cx, cy } of ellipses(line, w, h, lines)) {
+      for (const half of lines) {
+        if (Math.abs(half.a * cx + half.b * cy + half.c) > 14 || Math.abs(half.b) > 0.85 * Math.abs(half.a)) continue;     // through the middle of the circle, and steep
+        const cut = conicCut(Q, [half.a, half.b, half.c]); if (!cut) continue; const [F, N] = cut[0][1] < cut[1][1] ? cut : [cut[1], cut[0]];
+        const Vx = cross3(polar(Q, [F[0], F[1], 1]), polar(Q, [N[0], N[1], 1]));     // tangents where the halfway line meets the circle run parallel to the touchlines
+        const dir = [N[0] - F[0], N[1] - F[1]], len = Math.hypot(dir[0], dir[1]), u = [dir[0] / len, dir[1] / len], at = p => (p[0] - F[0]) * u[0] + (p[1] - F[1]) * u[1];
+        for (const touch of lines) {
+          if (touch === half) continue; const P = cross(half, touch); if (!P) continue; const sP = at(P); if (sP > -0.3 * len) continue;     // well beyond the far side of the circle
+          if (Math.abs(touch.a) > 0.6) continue;     // roughly level in the picture
+          // along the halfway line, world y -> picture is projective: fixed by y = 0, 24.85, 43.15
+          const ys = [0, 24.85, 43.15], ss = [sP, 0, len], M = ys.map((y, i) => [y, 1, -y * ss[i], ss[i]]); const m = solve(M.map(r => r.slice()), 3); if (!m) continue;
+          const s34 = (m[0] * 34 + m[1]) / (m[2] * 34 + 1), C = [F[0] + u[0] * s34, F[1] + u[1] * s34, 1];
+          const mid = cross3(C, Vx), ends = conicCut(Q, mid); if (!ends) continue; const [L, R] = ends[0][0] < ends[1][0] ? ends : [ends[1], ends[0]];
+          const W = [[52.5, 0], [52.5, 24.85], [52.5, 43.15], [43.35, 34], [61.65, 34]], I = [P, F, N, L, R], H = homography(W, I); if (!H || !plausibleAt(H, 52.5, 34)) continue;
+          if (I.some((p, i) => { const q = proj(H, W[i][0], W[i][1]); return q[2] <= 0 || Math.hypot(q[0] - p[0], q[1] - p[1]) > 25; })) continue;
+          out.push({ H, s: score(H, near, field, w, h, 12).total });
+        }
+      }
+    }
+    out.sort((a, b) => b.s - a.s); return out.slice(0, 6);
+  }
   /* rgba: Uint8 array of a w x h picture (about 960 wide works best). */
   function detect(rgba, w, h) {
     const { field, line, post } = masks(rgba, w, h), lines = hough(line, w, h, 16);
     if (lines.length < 4) return { ok: false, reason: 'fewer than four pitch lines found', lines: lines.length };
     const near = dilate(line, w, h, 2), cand = search(lines, near, field, w, h);
-    if (!cand.length) return { ok: false, reason: 'no consistent pitch found', lines: lines.length };
+    const round0 = centreCandidates(line, near, field, w, h, lines).map(c => Object.assign(c, { centre: true }));
+    if (!cand.length && !round0.length) return { ok: false, reason: 'no consistent pitch found', lines: lines.length };
     let total = 0; for (let i = 0; i < line.length; i++) total += line[i];
     // among the best candidates prefer the one that also explains most of the detected line pixels
     let best = null;
-    for (const c of cand.slice(0, 80)) {
-      let H = refine(c.H, line, near, field, w, h); if (!plausible(H)) H = c.H; const s = score(H, near, field, w, h, 4), S = []; score(H, near, field, w, h, 2, S);
+    for (const c of cand.slice(0, 80).concat(round0)) {
+      const fits = c.centre ? H => plausibleAt(H, 52.5, 34) : plausible;
+      let H = refine(c.H, line, near, field, w, h); if (!fits(H)) H = c.H; const s = score(H, near, field, w, h, 4), S = []; score(H, near, field, w, h, 2, S);
       const used = new Set(); for (const [, , x, y] of S) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < w && v < h && line[v * w + u]) used.add(v * w + u); }
       const explained = used.size / Math.max(1, total), posts = goalPosts(H, post, w, h), value = s.total * (0.3 + explained) * (1 + 0.9 * (posts === null ? 0.25 : posts));
-      if (!best || value > best.value) best = { H, value, hit: s.hit, miss: s.miss, explained, posts };
+      if (!best || value > best.value) best = { H, centre: !!c.centre, value, hit: s.hit, miss: s.miss, explained, posts };
     }
     const Hinv = inv3(best.H), fraction = best.hit / Math.max(1, best.hit + best.miss);
-    return { ok: true, toImage: best.H, toPitch: Hinv, fraction, explained: best.explained, posts: best.posts, hit: best.hit, confident: fraction >= 0.75 && best.hit >= 500 && best.explained >= 0.35, lines: lines.length };
+    return { ok: true, centre: best.centre, toImage: best.H, toPitch: Hinv, fraction, explained: best.explained, posts: best.posts, hit: best.hit, confident: fraction >= 0.75 && best.hit >= 500 && best.explained >= 0.35, lines: lines.length };
   }
   // black borders of a screen capture (letterbox, player bars) are cut off before detection
   function content(rgba, w, h) {
@@ -197,7 +267,7 @@
     scan(Object.assign({}, best), 6, 6, 2, [best.z - 0.012, best.z, best.z + 0.012], 8);
     const R = refine(moved(best.dx, best.dy, best.z), line, dilate(line, W, H, 2), field, W, H), s = score(R, dilate(line, W, H, 2), field, W, H, 4), fraction = s.hit / Math.max(1, s.hit + s.miss);
     const T = R.slice(); for (let i = 0; i < 6; i++) T[i] /= k;
-    return { ok: fraction >= 0.55 && s.hit >= 250 && plausible(R), toImage: T, toPitch: inv3(T), fraction, hit: s.hit };
+    return { ok: fraction >= 0.55 && s.hit >= 250 && (plausible(R) || plausibleAt(R, 52.5, 34)), toImage: T, toPitch: inv3(T), fraction, hit: s.hit };
   }
   const api = { detect, auto, track, content, proj };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSPitch = api;

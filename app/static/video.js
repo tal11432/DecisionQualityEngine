@@ -118,11 +118,19 @@
   // the scene seen from a team attacking the other way; the keeper in view is then the carrier's own, and the opposing keeper is out of the picture
   const flip = p => [120 - p[0], 80 - p[1]];
   const turn = scene => ({ carrier: flip(scene.carrier), teammates: scene.teammates.concat(scene.keeper ? [scene.keeper] : []).map(flip), opponents: scene.opponents.map(flip), keeper: null });
+  /* A fresh full calibration can put the goal at x = 105 on the other end from the one the shot's players were stored with (centre view to penalty area): true when the
+     new mapping of the picture is closer to the old one turned by 180 degrees than to the old one itself. */
+  function flipped(oldToPitch, newToPitch, w, h, proj) {
+    let same = 0, turned = 0; for (const [x, y] of [[0.3, 0.6], [0.5, 0.75], [0.7, 0.6]]) { const a = proj(oldToPitch, x * w, y * h), b = proj(newToPitch, x * w, y * h); same += Math.hypot(b[0] - a[0], b[1] - a[1]); turned += Math.hypot(b[0] - 105 + a[0], b[1] - 68 + a[1]); }
+    return turned < 0.6 * same;
+  }
+  // is the attacked goal (x = 105) inside the picture? It is not in a view of the centre circle, and then "toward the goal in view" means toward the right.
+  const goalInView = (toImage, w, h, proj) => { const q = proj(toImage, 105, 34); return q[2] > 0 && q[0] >= 0 && q[0] <= w && q[1] >= -0.2 * h && q[1] <= h; };
   // crowd, advertisement, studio, black: hardly any grass in the picture
   function grassShare(img) { let on = 0, all = 0; const d = img.data; for (let y = 4; y < img.h; y += 8) for (let x = 4; x < img.w; x += 8) { const p = 4 * (y * img.w + x), r = d[p], g = d[p + 1], b = d[p + 2]; all++; if (g > r * 1.03 && g > b * 1.12 && g > 40) on++; } return on / all; }
   const notPlay = img => grassShare(img) < 0.2;
   // a close-up: the people in the picture are far too big for a match view
   function closeUp(players, h) { const s = players.map(p => p.box[3] - p.box[1]).sort((a, b) => a - b); return s.length > 0 && s[s.length >> 1] > 0.3 * h; }
-  const api = { newMatch, goalSide, defendLogit, voteDefender, defenderOf, direction, turn, flip, grassShare, notPlay, closeUp, CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
+  const api = { flipped, goalInView, newMatch, goalSide, defendLogit, voteDefender, defenderOf, direction, turn, flip, grassShare, notPlay, closeUp, CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSVideo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

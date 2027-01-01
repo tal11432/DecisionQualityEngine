@@ -18,14 +18,15 @@
     try {
       stat('טוען את מודל הזיהוי...'); const sess = await DSDetect.load(stat), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
       const W = Math.min(1920, vid.videoWidth), H = Math.round(vid.videoHeight * W / vid.videoWidth), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
-      const cams = [], shots = [], match = DSVideo.newMatch(), n = Math.floor((to - from) / STEP) + 1, began = Date.now(); let prev = null, small = null, guess = [0, 0], shot = null;
+      const cams = [], shots = [], match = DSVideo.newMatch(), n = Math.floor((to - from) / STEP) + 1, began = Date.now(); let prev = null, prevToPitch = null, small = null, guess = [0, 0], shot = null;
       const newShot = t => { prev = null; shot = { from: t, state: { tracks: [] }, keys: [] }; shots.push(shot); };
       for (let i = 0; i < n; i++) {
         const t = from + i * STEP; await seek(t); g.drawImage(vid, 0, 0, W, H); const px = g.getImageData(0, 0, W, H).data, img = { data: px, w: W, h: H };
         const s = DSBall.small(img, 8); let cut = false; if (small) { guess = DSBall.cameraShift(small, s, guess); cut = DSBall.change(small, s, guess) > DSLive.CFG.cut; } small = s;
         if (cut || !shot) { newShot(t); guess = [0, 0]; }
-        let cam = null; if (!DSVideo.notPlay(img)) { cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = a.ok && (a.confident || !prev) ? a : null; } }
-        const entry = { t, cut, toImage: cam ? cam.toImage : null, toPitch: cam ? cam.toPitch : null }; cams.push(entry); prev = cam ? cam.toImage : prev;
+        let cam = null; if (!DSVideo.notPlay(img)) { cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = a.ok && a.confident ? a : null;     // an unsure fit gives confident-looking nonsense: better none
+          if (cam && prevToPitch && DSVideo.flipped(prevToPitch, cam.toPitch, W, H, DSPitch.proj)) { newShot(t); prev = null; } } }
+        const entry = { t, cut, toImage: cam ? cam.toImage : null, toPitch: cam ? cam.toPitch : null }; cams.push(entry); prev = cam ? cam.toImage : prev; prevToPitch = cam ? cam.toPitch : cut || shot.from === t ? null : prevToPitch;
         if (cam && i % DETECT_EVERY === 0) {
           const r = await DSSquad.analyze(img, run, { toPitch: cam.toPitch, confident: true }, null, null);
           if (DSVideo.closeUp(r.players, H)) { entry.toImage = entry.toPitch = null; }
@@ -77,7 +78,7 @@
     const s = Math.round((t - A.from) / STEP) * STEP + A.from, k = s.toFixed(2);
     if (!memo.has(k)) { const b = ballAt(s), sh = shotAt(s), cam = camAt(s), scene = cam.toImage && DSVideo.sceneAt(sh.state, sh.keys, s, b && !b.lost ? b.p : null); let out = null;
       if (scene && (scene.opponents.length || scene.keeper)) { const me = sh.state.tracks[DSVideo.carrierAt(sh.keys, s)], dir = DSVideo.direction(A.match, DSVideo.goalSide(cam.toImage, DSPitch.proj), DSVideo.teamAt(me, s), dirMode), used = dir.away ? DSVideo.turn(scene) : scene;
-        try { const res = DS.scoreSituation(Object.assign({ threshold: 26 }, used)); const space = used.teammates.length ? DS.spaceSearch(used, 1)[0] || null : null; out = { scene, res, space, away: dir.away, known: dir.known, back: p => dir.away ? DSVideo.flip(p) : p }; } catch (e) { out = { error: e.message }; } }
+        try { const res = DS.scoreSituation(Object.assign({ threshold: 26 }, used)); const space = used.teammates.length ? DS.spaceSearch(used, 1)[0] || null : null; out = { scene, res, space, away: dir.away, known: dir.known, inView: DSVideo.goalInView(cam.toImage, A.W, A.H, DSPitch.proj), back: p => dir.away ? DSVideo.flip(p) : p }; } catch (e) { out = { error: e.message }; } }
       memo.set(k, out); }
     return memo.get(k);
   }
@@ -107,7 +108,7 @@
     if (shown !== undefined && d === shown) return; shown = d; const v = $('verdict'), sp = $('space'), tb = $('tbl'), body = tb.querySelector('tbody'); body.innerHTML = ''; sp.textContent = '';
     if (!d) { v.textContent = DSVideo.carrierAt(shotAt(vid.currentTime).keys, vid.currentTime) === null ? 'אין מחזיק כדור ברגע הזה. עצרו והקישו עליו.' : 'המעקב אחרי מחזיק הכדור אבד כאן. הקישו עליו שוב.'; tb.hidden = true; return; }
     if (d.error) { v.textContent = 'לא ניתן לחשב כאן: ' + d.error; tb.hidden = true; return; }
-    const way = d.away ? 'תוקפים לשער שמחוץ לתמונה. ' : d.known ? '' : 'כיוון ההתקפה לא ידוע: מניחים שתוקפים לשער שבתמונה. ';
+    const way = d.away ? 'תוקפים לשער שמחוץ לתמונה. ' : d.known ? '' : d.inView ? 'כיוון ההתקפה לא ידוע: מניחים שתוקפים לשער שבתמונה. ' : 'אין שער בתמונה וכיוון ההתקפה לא ידוע: מניחים שתוקפים ימינה (אפשר לשנות בכפתור). ';
     v.textContent = way + (d.res.options.length ? `${d.res.options.length} אפשרויות מעל הסף 26. לחצו על שורה כדי לצייר אותה.` : 'אין אפשרות מעל הסף 26.'); tb.hidden = !d.res.options.length;
     d.res.options.forEach((o, i) => { const tr = document.createElement('tr'); tr.className = picked.has(key(o)) ? 'sel' : ''; tr.innerHTML = `<td>${i + 1}</td><td>${o.kind === 'shot' ? 'בעיטה' : 'מסירה ' + o.dist_m.toFixed(0) + " מ'"}</td><td><span class="sc">${o.score}</span></td><td>${o.q.toFixed(3)}</td>`;
       tr.onclick = () => { const k = key(o); picked.has(k) ? picked.delete(k) : picked.add(k); tr.classList.toggle('sel'); draw(); }; body.appendChild(tr); });

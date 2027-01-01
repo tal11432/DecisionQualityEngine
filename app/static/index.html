@@ -176,7 +176,7 @@ async function refine(k,i,orig,cpos){
     const v=clampP(C2P(canvasFromImg(r.foot)));if(k==='opp'&&r.lying)v.down=true;
     if(k==='carrier')S.carrier=v;else if(k==='gk')S.gk=v;else if(k==='mate')S.mates[i]=v;else S.opps[i]=v;
     st.textContent=r.lying?'זוהה שחקן שוכב (סומן כשוכב)':'הנקודה הוצמדה לרגלי השחקן (אפשר לגרור לתיקון)';changed()}
-  catch(e){st.textContent='הזיהוי האוטומטי אינו זמין כאן ('+(e.message||e)+'); הסימון הידני ממשיך לעבוד'}}
+  catch(e){st.textContent='הזיהוי האוטומטי לא עבד. '+DSDetect.why(e)+' הסימון הידני ממשיך לעבוד.'}}
 function raw(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
 function pos(e){const c=raw(e);return [(c[0]-V.x)/V.z,(c[1]-V.y)/V.z]}
 function hit(p,px){const all=[];if(S.carrier)all.push(['carrier',0,S.carrier]);S.mates.forEach((q,i)=>all.push(['mate',i,q]));S.opps.forEach((q,i)=>all.push(['opp',i,q]));if(S.gk)all.push(['gk',0,S.gk]);
@@ -219,10 +219,13 @@ cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointe
 document.getElementById('zin').onclick=()=>zoomAt([W/2,H/2],V.z*1.5);document.getElementById('zout').onclick=()=>zoomAt([W/2,H/2],V.z/1.5);document.getElementById('zfit').onclick=()=>{V.z=1;V.x=V.y=0;draw()};
 document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));if(tool!=='target')autoSpace()});
 document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;squad=null;stat('');res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
-document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()};im.src=u};
+document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()};im.src=u};
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- all players at once (squad.js): detected positions are kept in image pixels until the user taps the carrier
-let squad=null,calSure=false;
+let squad=null,calSure=false,centreView=false;
+// a view of the centre circle has no goal: choosing the attacked side turns the calibration and the marks by 180 degrees instead of asking to calibrate again
+function turnAround(){const F=[[-1,0,120],[0,-1,80],[0,0,1]],mul=(a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j])),f=p=>p&&Object.assign([120-p[0],80-p[1]],p.down?{down:true}:{});
+  Hc=mul(F,Hc);Hi=mul(Hi,F);PRESETS.auto.pts=PRESETS.auto.pts.map(f);S.carrier=f(S.carrier);S.gk=f(S.gk);S.mates=S.mates.map(f);S.opps=S.opps.map(f)}
 const stat=t=>{document.getElementById('dstat').textContent=t};
 const toMark=q=>{const v=C2P(canvasFromImg(q));return v[0]>-3&&v[0]<123&&v[1]>-3&&v[1]<83?clampP(v):null};
 async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=null;
@@ -273,7 +276,7 @@ function autoCalibrate(){if(!img)return;const m=document.getElementById('calmsg'
     const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return fail()}
     leftGoal=map([120,40])[0]<map([101.14,40])[0];document.getElementById('side').value=leftGoal?'left':'right';
     PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];if(!r.confident)document.getElementById('setup').open=true;adjusting=!r.confident||document.getElementById('setup').open;document.getElementById('adj').checked=adjusting;
-    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;res=null;render();changed();players()},30)}
+    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;centreView=!!r.centre;if(centreView)m.textContent+=' זוהה אמצע המגרש: אין שער בתמונה, ומניחים שתוקפים ימינה. אפשר לשנות ב"השער שתוקפים".';res=null;render();changed();players()},30)}
 document.getElementById('calauto').onclick=autoCalibrate;
 document.getElementById('setup').ontoggle=e=>{adjusting=e.target.open&&imode();document.getElementById('adj').checked=adjusting;draw()};
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
@@ -283,13 +286,14 @@ function calStep(){const P=presetFor(document.getElementById('preset').value),m=
 document.getElementById('side').onchange=e=>{
   const shown=p=>p&&P2C(p),carrier=shown(S.carrier),mates=S.mates.map(shown),opps=S.opps.map(shown),gk=shown(S.gk),wasImage=imode();   // keep the marks where the user put them
   leftGoal=e.target.value==='left';
+  if(centreView&&wasImage){turnAround();res=null;render();changed();return}
   if(wasImage||calib){Hc=Hi=null;calPts=[];calib=null;document.getElementById('calmsg').textContent='כיוון ההתקפה השתנה: יש לכייל מחדש.'}
   const back=(c,old)=>{const v=clampP(C2P(c));if(old&&old.down)v.down=true;return v};
   if(!wasImage){if(carrier)S.carrier=back(carrier);if(gk)S.gk=back(gk);S.mates=mates.map((c,i)=>back(c,S.mates[i]));S.opps=opps.map((c,i)=>back(c,S.opps[i]))}
   res=null;render();changed()};
 document.getElementById('adj').onchange=e=>{adjusting=e.target.checked;draw()};
-document.getElementById('calstart').onclick=()=>{if(!img)return;Hc=Hi=null;calPts=[];calib=true;res=null;calStep();draw()};
-document.getElementById('calreset').onclick=()=>{Hc=Hi=null;calPts=[];calib=null;document.getElementById('calmsg').textContent='חזרה למגרש מתוח.';draw()};
+document.getElementById('calstart').onclick=()=>{if(!img)return;centreView=false;Hc=Hi=null;calPts=[];calib=true;res=null;calStep();draw()};
+document.getElementById('calreset').onclick=()=>{centreView=false;Hc=Hi=null;calPts=[];calib=null;document.getElementById('calmsg').textContent='חזרה למגרש מתוח.';draw()};
 // ---- scoring
 const th=document.getElementById('th');th.oninput=()=>{document.getElementById('thv').textContent=th.value;schedule()};
 document.getElementById('go').onclick=run;let timer=null;
@@ -310,8 +314,9 @@ function run(){const msg=document.getElementById('msg');
   try{res=DS.scoreSituation({carrier:S.carrier,teammates:S.mates,opponents:S.opps.map(p=>Object.assign([p[0],p[1]],{down:!!p.down})),keeper:S.gk,threshold:+th.value,top:10});
     sel=-1;const ks=new Set(res.options.map(key));picked=new Set([...picked].filter(k=>ks.has(k)));render();draw();autoSpace()}
   catch(err){msg.textContent=hebErr(err.message);msg.className='err';res=null;render();draw()}}
-const HEB=[[/^the ball carrier is in the (.+) zone/,m=>`מחזיק הכדור נמצא ב${{'own third':'שליש שלנו','middle':'אמצע המגרש'}[m[1]]||m[1]}: באזור הזה הציון לא מאומת (ההבדלים בין אפשרויות הם אלפיות xG); קראו את הסדר ולא את המספרים`],
+const HEB=[[/^the ball carrier is in the (own third|middle) zone/,m=>`מחזיק הכדור נמצא ב${{'own third':'שליש שלנו','middle':'אמצע המגרש'}[m[1]]||m[1]}: באזור הזה הציון לא מאומת (ההבדלים בין אפשרויות הם אלפיות xG); קראו את הסדר ולא את המספרים`],
  [/^no shot option below x = 60/,()=>'אין אפשרות בעיטה מתחת ל-x = 60'],[/^no opposing keeper marked/,()=>'לא סומן שוער יריב: מניחים אותו ב-(118, 40) לצורך הבעיטה'],
+ [/^down players: (\d+)/,m=>`סומנו ${m[1]} יריבים כשוכבים: הציון מוצג כטווח, איתם ובלעדיהם`],
  [/^only (\d+) opponents marked/,m=>`סומנו רק ${m[1]} יריבים: כשיש מעט יריבים קו הנבדל וסיכון המסירה פחות אמינים`]];
 function heb(t){for(const [re,f] of HEB){const m=t.match(re);if(m)return f(m)}return t}
 function hebErr(t){return {'place the ball carrier':'הניחו את מחזיק הכדור.','place at least one opponent (or the opposing keeper)':'סמנו לפחות יריב אחד (או את השוער היריב).'}[t]||t}

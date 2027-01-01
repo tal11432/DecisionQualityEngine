@@ -27,7 +27,8 @@
       if (V.notPlay(img)) { e.result = null; e.status = 'notPlay'; return; }
       const mine = shot, frame = img, at = t, moved = shift.slice();
       let cam = mine.cam ? P.track(mine.cam.toImage, frame.data, frame.w, frame.h) : null;
-      if (!cam || !cam.ok) { const a = P.auto(frame.data, frame.w, frame.h); cam = a.ok && (a.confident || !mine.cam) ? a : null; }
+      if (!cam || !cam.ok) { const a = P.auto(frame.data, frame.w, frame.h); cam = a.ok && a.confident ? a : null;
+        if (cam && mine.cam && V.flipped(mine.cam.toPitch, cam.toPitch, frame.w, frame.h, P.proj)) { mine.state.tracks = []; mine.balls = []; mine.keys = []; mine.manual = null; } }
       if (mine !== shot) return;                     // a cut happened meanwhile
       if (!cam) { e.status = 'noPitch'; e.result = null; return; }
       const r = await S.analyze(frame, run, { toPitch: cam.toPitch, confident: true }, null, e.match.centres);
@@ -53,7 +54,7 @@
       e.result = null; e.status = 'noCarrier';
       if (!scene || !(scene.opponents.length || scene.keeper)) return;
       const carrier = mine.state.tracks[V.carrierAt(mine.keys, at)], dir = V.direction(e.match, mine.side, V.teamAt(carrier, at), e.direction), used = dir.away ? V.turn(scene) : scene;
-      try { e.result = { scene, away: dir.away, known: dir.known, res: DS.scoreSituation(Object.assign({ threshold: 26 }, used)), space: used.teammates.length ? DS.spaceSearch(used, 1)[0] || null : null, toImage: cam.toImage, shift: moved, at }; e.status = 'ok'; } catch (err) { e.result = null; e.status = 'error'; e.error = String(err && err.message || err); }
+      try { e.result = { scene, away: dir.away, known: dir.known, inView: V.goalInView(cam.toImage, img.w, img.h, P.proj), res: DS.scoreSituation(Object.assign({ threshold: 26 }, used)), space: used.teammates.length ? DS.spaceSearch(used, 1)[0] || null : null, toImage: cam.toImage, shift: moved, at }; e.status = 'ok'; } catch (err) { e.result = null; e.status = 'error'; e.error = String(err && err.message || err); }
     }
     // the decision placed on the newest frame: image positions are shifted by the camera motion since the analysed frame
     e.overlay = (now) => {

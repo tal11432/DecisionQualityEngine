@@ -8,6 +8,9 @@ const root = 'file://' + path.resolve(__dirname, '..', 'app', 'static') + '/';
   await tap('carrier', 0.6, 0.5); await tap('mate', 0.85, 0.45); await tap('opp', 0.75, 0.6); await tap('gk', 0.97, 0.5);
   await p.waitForFunction(() => document.querySelectorAll('#tbl tbody tr').length > 0, null, { timeout: 20000 });
   const rows = await p.locator('#tbl tbody tr').count();
+  // the engine's warnings are shown in Hebrew, including the one for a carrier outside the attacking third
+  await tap('carrier', 0.08, 0.5); await p.waitForTimeout(700);
+  const warns = await p.locator('#warns').innerText(); if (!warns.includes('אמצע המגרש') || /zone|carrier|opponent/.test(warns)) errs.push('warnings not in Hebrew: ' + warns);
   const [download] = await Promise.all([p.waitForEvent('download'), p.click('#savepic')]);
   if (!download.suggestedFilename().endsWith('.png')) errs.push('no picture saved');
   for (const page of ['video.html', 'live.html']) {
