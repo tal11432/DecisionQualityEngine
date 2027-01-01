@@ -246,7 +246,7 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     if(mine!==img)return;
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
     if(r.doubt){document.getElementById('setup').open=true;document.getElementById('calmsg').textContent='⚠ המגרש כנראה לא זוהה נכון: לפי הקווים רבים מהשחקנים עומדים מחוץ למגרש. גררו את הריבועים הכתומים או לחצו "כיול ידני".';}
-    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור עצמו לא מזוהה).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
+    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור לא זוהה בבירור).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
     // the ball is clearly at one person's feet: mark everything at once; a tap with the carrier tool on someone else redoes it
     if(squad&&guess!==null&&!S.carrier&&squad.list[guess].team!==null&&squad.list[guess].role!=='gk'&&toMark(squad.list[guess].img)){const keep={list:squad.list.slice(),centres:squad.centres,waiting:null};applySquad(guess,squad.list[guess].team);redo=keep;
       stat('נראה שהכדור אצל השחקן המסומן בצהוב, וסומן הכול. אם לא: בחרו "מחזיק הכדור" והקישו על השחקן הנכון.')}draw()}
