@@ -93,6 +93,8 @@
       if (paused || tr.id === carrier) { ctx.strokeStyle = col; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.ellipse(q[0], q[1], 12 * u, 6 * u, 0, 0, 7); ctx.stroke(); } }
     const bp = ballAt(t); if (bp) { ctx.strokeStyle = '#ffe600'; ctx.lineWidth = 2 * u; if (bp.lost) ctx.setLineDash([4 * u, 4 * u]); ctx.beginPath(); ctx.arc(bp.x * A.k, bp.y * A.k, 9 * u, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     const d = decide(t);
+    if (d && d.res && paused) d.res.options.forEach((o, i) => { if (o.kind === 'shot') return; const q = at(t, metres(d.back(o.target))); if (!q) return; const x = q[0] - 13 * u, y = q[1] - 10 * u;     // the same numbers as the table rows
+      ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.beginPath(); ctx.arc(x, y, 9 * u, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = `bold ${12 * u}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(i + 1, x, y + 4 * u); ctx.textAlign = 'start'; });
     if (d && d.res) { const from = at(t, metres(d.scene.carrier));
       d.res.options.forEach((o, i) => { if (!((show && i === 0) || (paused && picked.has(key(o))))) return; const to = at(t, metres(d.back(o.target))); if (from && to) arrow(from, to, o.score >= 60 ? '#1d9a5b' : o.score >= 40 ? '#7aa84a' : '#d1a21c', false, (o.kind === 'shot' ? 'בעיטה ' : '') + o.score); });
       const s = d.space, best = d.res.options[0]; if (show && s && (!best || s.score > best.score)) { const to = at(t, metres(d.back(s.target))); if (from && to) arrow(from, to, '#4fe3ff', true, 'לשטח ' + s.score); } }
@@ -118,6 +120,7 @@
   document.addEventListener('keydown', e => { if (e.key === ' ' && A) { e.preventDefault(); $('play').click(); } });
   $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; tool = b.dataset.t; document.querySelectorAll('.tool').forEach(x => x.classList.toggle('on', x === b)); });
   const changed = () => { memo.clear(); shown = undefined; draw(); };
+  $('save').onclick = () => { if (!vid.videoWidth) return; cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `decision-${vid.currentTime.toFixed(1)}s.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); };
   $('nobody').onclick = () => { if (!A) return; const sh = shotAt(vid.currentTime); sh.keys = DSVideo.setCarrier(sh.keys, vid.currentTime, null); changed(); };
   const DIRS = { auto: 'כיוון התקפה: אוטומטי', seen: 'כיוון: לשער שבתמונה', unseen: 'כיוון: לשער שמחוץ לתמונה' };
   $('dir').onclick = () => { dirMode = dirMode === 'auto' ? 'seen' : dirMode === 'seen' ? 'unseen' : 'auto'; $('dir').textContent = DIRS[dirMode]; if (A) changed(); };

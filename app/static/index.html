@@ -78,7 +78,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
     <label><input type="checkbox" id="auto_det" checked> זיהוי אוטומטי של השחקנים</label><button class="s" id="findall">זהה שחקנים</button><span id="dstat" class="mute"></span>
   </div>
   <div id="wrap"><canvas id="cv" width="1200" height="800"></canvas></div>
-  <div id="zoombar"><button class="s" id="zin">הגדל +</button><button class="s" id="zout">הקטן −</button><button class="s" id="zfit">תצוגה מלאה</button><span class="mute" id="zlab"></span></div>
+  <div id="zoombar"><button class="s" id="zin">הגדל +</button><button class="s" id="zout">הקטן −</button><button class="s" id="zfit">תצוגה מלאה</button><button class="s" id="savepic">שמור תמונה</button><span class="mute" id="zlab"></span></div>
   <canvas id="mm" width="600" height="400" style="width:50%;margin-top:8px;border-radius:6px" hidden></canvas>
   <p class="mute">בחרו למעלה באיזה צד של התמונה נמצא השער שתוקפים; השער מצויר בצהוב. הקשה: מניחה שחקן מהסוג שנבחר. גרירה: מזיזה. שתי אצבעות (או גלגלת העכבר): הגדלה והזזה. "מחק" ואז הקשה על שחקן: מוחקת אותו. "שוכב" ואז הקשה על יריב: מסמנת אותו כשוכב על הדשא (הציונים יציגו טווח: איתו כעומד ובלעדיו). הצבעים: <span class="legend"><span><span class="dot" style="background:#e8b400"></span>הכדור</span><span><span class="dot" style="background:#2457b3"></span>חבר</span><span><span class="dot" style="background:#c0392b"></span>יריב</span><span><span class="dot" style="background:#7b2d8b"></span>שוער</span></span></p>
 </section>
@@ -252,6 +252,7 @@ function drawSquad(u){if(!squad)return;for(const p of squad.list){const q=canvas
 // marks stay on the same picture points when the calibration changes
 function remap(oldHi){const move=v=>{if(!v)return v;const n=clampP(ap(Hc,ap(oldHi,v)));if(v.down)n.down=true;return n};S.carrier=move(S.carrier);S.gk=move(S.gk);S.mates=S.mates.map(move);S.opps=S.opps.map(move)}
 document.getElementById('findall').onclick=()=>findSquad();
+document.getElementById('savepic').onclick=()=>{cv.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='decision-score.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})};
 // ---- calibration
 // automatic calibration (pitch.js): returns the visible goal at X=105 m, Y to the attacker's right; here that becomes pitch units (120 x 80) and four draggable handles
 const CORNERS=[[113.71,29.22],[113.71,50.78],[101.14,63.72],[101.14,16.28],[120,29.22],[120,50.78],[120,63.72],[120,16.28],[101.14,32.7],[101.14,47.3],[108.54,40]];

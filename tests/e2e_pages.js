@@ -8,6 +8,8 @@ const root = 'file://' + path.resolve(__dirname, '..', 'app', 'static') + '/';
   await tap('carrier', 0.6, 0.5); await tap('mate', 0.85, 0.45); await tap('opp', 0.75, 0.6); await tap('gk', 0.97, 0.5);
   await p.waitForFunction(() => document.querySelectorAll('#tbl tbody tr').length > 0, null, { timeout: 20000 });
   const rows = await p.locator('#tbl tbody tr').count();
+  const [download] = await Promise.all([p.waitForEvent('download'), p.click('#savepic')]);
+  if (!download.suggestedFilename().endsWith('.png')) errs.push('no picture saved');
   for (const page of ['video.html', 'live.html']) { await p.goto(root + page); await p.waitForTimeout(400); }
   console.log(JSON.stringify({ rows, errs })); await b.close();
 })();
