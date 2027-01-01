@@ -1,0 +1,15 @@
+Team classification on annotated player boxes (no detector), SoccerNet Game State, 20 sequences per split x 8 frames (stage0/eval_teams.js). Descriptor and threshold chosen on 'valid'; 'test' was looked at afterwards.
+valid tool (threshold 34): outfield players in the right team 88.2%; officials and keepers given a team 34% of 309
+valid: 20 sequences; share of annotated outfield players put in the right team (per sequence the better of the two namings)
+  old (median shirt+shorts) | first frame          89.6%   sequences at 90% or more: 15/20
+  old (median shirt+shorts) | all frames           90.2%   sequences at 90% or more: 14/20
+  median, torso + shorts apart | first frame       91.2%   sequences at 90% or more: 16/20
+  median, torso + shorts apart | all frames        96.7%   sequences at 90% or more: 20/20
+  same, lightness counts more | first frame        92.1%   sequences at 90% or more: 15/20
+  same, lightness counts more | all frames         91.7%   sequences at 90% or more: 14/20
+  histogram, torso | first frame                   94.2%   sequences at 90% or more: 17/20
+  histogram, torso | all frames                    94.6%   sequences at 90% or more: 17/20
+  histogram, torso + shorts | first frame          93.0%   sequences at 90% or more: 16/20
+  histogram, torso + shorts | all frames           95.2%   sequences at 90% or more: 18/20
+test tool (threshold 34): outfield players in the right team 95.9%; officials and keepers given a team 39% of 259
+OLD method, same rule: test tool (threshold 28): outfield players in the right team 94.9%; officials and keepers given a team 61% of 259

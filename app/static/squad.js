@@ -3,7 +3,7 @@
    Input picture: {data: RGBA bytes, w, h}. `calib` (optional): {toPitch: 3x3 image -> metres in the attacking frame, confident} from pitch.js; people are filtered by pitch bounds only when it is confident. Nothing here was fitted; settings were chosen on data/playerset/valid. */
 (function (root) {
   const TW = 416, TH = 544;
-  const CFG = { workWidth: 1600, personConf: 0.25, oddShirt: 28, otherShirt: 28, cap: 30 };
+  const CFG = { workWidth: 1600, personConf: 0.25, oddShirt: 28, otherShirt: 34, cap: 30 };
 
   // bilinear sample of the source window (sx, sy, sw, sh) into the model's BGR tensor; outside the picture stays grey
   function tensor(img, sx, sy, sw, sh) {
@@ -35,15 +35,23 @@
   function grassAround(img, x, y, rx, ry) { let on = 0, all = 0; for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const u = Math.round(x + i * rx / 3), v = Math.round(y + j * ry / 2); if (u < 0 || v < 0 || u >= img.w || v >= img.h) continue; const k = 4 * (v * img.w + u); all++; if (isGrass(img.data[k], img.data[k + 1], img.data[k + 2])) on++; } return all ? on / all : 0; }
   const project = (T, p) => { const w = T[6] * p[0] + T[7] * p[1] + T[8]; return [(T[0] * p[0] + T[1] * p[1] + T[2]) / w, (T[3] * p[0] + T[4] * p[1] + T[5]) / w]; };
 
-  // kit colour: per-channel median of the non-grass pixels of shirt and shorts, in a lightness/opponent space where lightness counts little (shadows)
-  function shirt(img, b) {
-    const L = [], A = [], B = [], bw = b[2] - b[0], bh = b[3] - b[1];
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 11; i++) { const u = Math.round(b[0] + bw * (0.25 + 0.5 * i / 10)), v = Math.round(b[1] + bh * (0.22 + 0.38 * j / 15)); if (u < 0 || v < 0 || u >= img.w || v >= img.h) continue;
-      const k = 4 * (v * img.w + u), r = img.data[k], g = img.data[k + 1], bl = img.data[k + 2]; if (isGrass(r, g, bl)) continue; L.push((r + g + bl) * 0.1); A.push((r - g) / 2); B.push((r + g - 2 * bl) / 4); }
-    const med = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
-    return L.length < 6 ? null : [med(L), med(A), med(B)];
+  /* Kit colour: medians of the shirt and, separately, of the shorts, in a lightness/opponent space where lightness counts little (shadows). Pixels that look like the ground
+     just left and right of this player are dropped first, which copes with shade and with grass the fixed rule misses. Chosen on annotated frames (stage0/team_test_results.txt). */
+  const median = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  function groundOf(img, b) {
+    const R = [], G = [], L = [], bw = b[2] - b[0], bh = b[3] - b[1];
+    for (let j = 0; j <= 10; j++) for (const x of [b[0] - bw * 0.35, b[2] + bw * 0.35]) { const u = Math.round(x), v = Math.round(b[1] + bh * (0.35 + 0.75 * j / 10)); if (u < 0 || v < 0 || u >= img.w || v >= img.h) continue; const k = 4 * (v * img.w + u), r = img.data[k], g = img.data[k + 1], bl = img.data[k + 2]; R.push(r - g); G.push(g - bl); L.push((r + g + bl) / 3); }
+    return R.length ? [median(R), median(G), median(L)] : null;
   }
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  function part(img, b, top, bottom, ground) {
+    const L = [], A = [], B = [], bw = b[2] - b[0], bh = b[3] - b[1];
+    for (let j = 0; j < 20; j++) for (let i = 0; i < 12; i++) { const u = Math.round(b[0] + bw * (0.3 + 0.4 * i / 11)), v = Math.round(b[1] + bh * (top + (bottom - top) * j / 19)); if (u < 0 || v < 0 || u >= img.w || v >= img.h) continue;
+      const k = 4 * (v * img.w + u), r = img.data[k], g = img.data[k + 1], bl = img.data[k + 2];
+      if (ground ? Math.hypot((r - g) - ground[0], (g - bl) - ground[1], 0.5 * ((r + g + bl) / 3 - ground[2])) < 22 : isGrass(r, g, bl)) continue; L.push((r + g + bl) * 0.1); A.push((r - g) / 2); B.push((r + g - 2 * bl) / 4); }
+    return L.length < 6 ? null : [median(L), median(A), median(B)];
+  }
+  function shirt(img, box) { const g = groundOf(img, box), top = part(img, box, 0.2, 0.45, g), legs = part(img, box, 0.52, 0.66, g); return top && (legs || top).length ? top.concat(legs || top) : null; }
+  const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s * 3 / a.length); };     // on the scale of one 3-component colour
   // the two team colours: 2-means from every starting pair, with a capped distance so that officials and keepers do not pull the centres
   function teams(cols) {
     const F = cols.filter(c => c); if (F.length < 3) return null; let best = null;
@@ -51,6 +59,13 @@
       for (let it = 0; it < 6; it++) c = c.map((m, t) => { const mine = F.filter(f => dist(f, c[t]) <= dist(f, c[1 - t]) && dist(f, c[t]) < CFG.cap); return mine.length ? m.map((_, q) => mine.reduce((s, f) => s + f[q], 0) / mine.length) : m; });
       const cost = F.reduce((s, f) => s + Math.min(dist(f, c[0]), dist(f, c[1]), CFG.cap), 0); if (!best || cost < best.cost) best = { c, cost }; }
     return best.c;
+  }
+
+  // the kits of a match from all colours seen so far; the order of `previous` is kept, so that "team 0" stays the same team
+  function stableTeams(cols, previous) {
+    const step = Math.max(1, Math.floor(cols.length / 110)), c = teams(cols.filter((_, i) => i % step === 0));
+    if (!c || !previous) return c || previous || null;
+    return dist(c[0], previous[0]) + dist(c[1], previous[1]) <= dist(c[0], previous[1]) + dist(c[1], previous[0]) ? c : [c[1], c[0]];
   }
 
   async function analyze(img, run, calib, onStatus, fixedCentres) {
@@ -89,6 +104,6 @@
   }
   // the team whose colour is closer: used for a player the user points at, who is certainly on one of the two teams
   const nearer = (color, centres) => color && centres ? (dist(color, centres[0]) <= dist(color, centres[1]) ? 0 : 1) : null;
-  const api = { analyze, label, assignTeams, nearer, infer, nms, shirt, teams, grassAround, CFG };
+  const api = { analyze, label, assignTeams, nearer, stableTeams, dist, infer, nms, shirt, teams, grassAround, CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSSquad = api;
 })(typeof window !== 'undefined' ? window : globalThis);

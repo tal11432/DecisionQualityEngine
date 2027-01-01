@@ -27,16 +27,17 @@
         let cam = null; if (!DSVideo.notPlay(img)) { cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = a.ok && (a.confident || !prev) ? a : null; } }
         const entry = { t, cut, toImage: cam ? cam.toImage : null, toPitch: cam ? cam.toPitch : null }; cams.push(entry); prev = cam ? cam.toImage : prev;
         if (cam && i % DETECT_EVERY === 0) {
-          const r = await DSSquad.analyze(img, run, { toPitch: cam.toPitch, confident: true }, null, match.centres);
+          const r = await DSSquad.analyze(img, run, { toPitch: cam.toPitch, confident: true }, null, null);
           if (DSVideo.closeUp(r.players, H)) { entry.toImage = entry.toPitch = null; }
           else { const toM = p => { const q = DSPitch.proj(cam.toPitch, p[0], p[1]); return [q[0], q[1]]; };
-            if (!match.centres && r.players.length >= 12) match.centres = r.centres;
             DSVideo.link(shot.state, t, r.players.map(p => ({ p: toM(p.foot), f: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color })), p => DSPitch.proj(cam.toImage, p[0], p[1])); }
         }
         bar.value = (i + 1) / n; const left = (Date.now() - began) / (i + 1) * (n - i - 1) / 1000; stat(`מנתח ${i + 1}/${n}... נותרו בערך ${Math.ceil(left)} שניות`); await new Promise(r => setTimeout(r, 0));
       }
       if (!cams.some(c => c.toImage)) throw new Error('קווי המגרש לא זוהו באף פריים בקטע');
-      // teams per shot with the match's two kits, then the votes on who defends which goal
+      // the two kits from everything seen in the clip, teams per shot, then the votes
+      match.centres = DSSquad.stableTeams(shots.map(sh => sh.state.tracks.map(tr => tr.colours).flat()).flat(), null);
+      // votes on who defends which goal
       for (const sh of shots) { DSVideo.finalize(sh.state, DSSquad, match.centres);
         for (const c of cams) { if (!c.toImage || shotOf(shots, c.t) !== sh) continue; const now = []; let gk = null; for (const tr of sh.state.tracks) { const q = tr.samples.find(q => Math.abs(q.t - c.t) < 1e-6); if (q) { now.push(q); if (tr.gk) gk = q.p; } } DSVideo.voteDefender(match, now, DSVideo.goalSide(c.toImage, DSPitch.proj), gk); } }
       A = { from, to, cams, shots, match, k: cv.width / W, W, H };

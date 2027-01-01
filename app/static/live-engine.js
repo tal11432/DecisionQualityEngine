@@ -36,7 +36,10 @@
       mine.cam = { toImage: cam.toImage, toPitch: cam.toPitch, shift: moved }; mine.at = at;
       V.link(mine.state, at, r.players.map(p => { const q = P.proj(cam.toPitch, p.foot[0], p.foot[1]); return { p: [q[0], q[1]], f: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color }; }), p => P.proj(cam.toImage, p[0], p[1]));
       for (const tr of mine.state.tracks) while (tr.samples.length > 1 && tr.samples[0].t < at - CFG.keep) { tr.samples.shift(); if (tr.colours.length > 25) tr.colours.shift(); }
-      V.finalize(mine.state, S, e.match.centres); if (!e.match.centres && r.players.length >= CFG.manyPlayers) e.match.centres = mine.state.centres;
+      // the kits are re-estimated from what has been seen over the whole match (most recent 600 colours), keeping which is team 0
+      e.match.colours = (e.match.colours || []).concat(r.players.map(p => p.color).filter(Boolean)).slice(-600);
+      if (e.match.centres || r.players.length >= CFG.manyPlayers) e.match.centres = S.stableTeams(e.match.colours, e.match.centres);
+      V.finalize(mine.state, S, e.match.centres);
       const side = V.goalSide(cam.toImage, P.proj);
       const now = mine.state.tracks.map(tr => [tr, tr.samples[tr.samples.length - 1]]).filter(x => x[1].t === at), gk = now.find(x => x[0].gk);
       if (e.match.centres) V.voteDefender(e.match, now.map(x => x[1]), side, gk ? gk[1].p : null);
