@@ -317,8 +317,9 @@ function render(){const msg=document.getElementById('msg'),tb=document.getElemen
   w.innerHTML='';if(!res){tb.hidden=true;foot.textContent='';return}
   msg.className='mute';msg.textContent=res.options.length?`${res.options.length} אפשרויות מעל הסף ${res.threshold} (מתוך ${res.n_options} שנבחנו)`:`אין אפשרות מעל הסף ${res.threshold} (נבחנו ${res.n_options}). הורידו את הסף כדי לראות.`;
   res.warnings.forEach(t=>{const d=document.createElement('div');d.className='warn';d.textContent='⚠ '+heb(t);w.appendChild(d)});
-  if(res.options.length>=2){const a=res.options[0],b=res.options[1],fl=((a.kind==='pass'&&a.dist_m>15)||(b.kind==='pass'&&b.dist_m>15))?0.05:0.03,d=a.q-b.q,v=document.createElement('div');v.className='mute';v.style.fontWeight='600';
-    v.textContent=d<fl?`פסק דין: אין הבדל ברור בין שתי האפשרויות הראשונות (הפרש ${d.toFixed(3)} xG, מתחת לסף הרעש ${fl}).`:`פסק דין: האפשרות הראשונה עדיפה בבירור (הפרש ${d.toFixed(3)} xG, מעל סף הרעש ${fl}).`;w.appendChild(v)}
+  // 0.08 xG is a product choice (about the share of decisions the verdict flagged before the pass value changed), not something measured: see app/WORKLOG.md
+  if(res.options.length>=2){const d=res.options[0].q-res.options[1].q,v=document.createElement('div');v.className='mute';v.style.fontWeight='600';
+    v.textContent=d<0.08?`פסק דין: שתי האפשרויות הראשונות קרובות (הפרש ${d.toFixed(3)} xG, פחות מ-0.08).`:`פסק דין: האפשרות הראשונה טובה משמעותית מהשנייה (הפרש ${d.toFixed(3)} xG).`;w.appendChild(v)}
   tb.hidden=!res.options.length;const body=tb.querySelector('tbody');body.innerHTML='';
   res.options.forEach((o,i)=>{const tr=document.createElement('tr');
     const name=o.kind==='shot'?'בעיטה':`מסירה ${o.dist_m.toFixed(0)} מ'`+(o.status.startsWith('DOUBT')?' (נבדל בספק)':'');

@@ -6,7 +6,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 6. Usability: clear Hebrew messages (real cause on detector failure), short how-to, save/export a result picture, phone layout of video/live
 7. Pitch calibration: confident-but-wrong cases
 8. Video analysis speed
-9. Score honesty in the UI: "clearly better" floor, optimism of pass values
+9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
 - Team classification: new colour descriptor, kits pooled over the clip/match. Held out: 94.9% -> 95.9% right team, officials given a team 61% -> 39%. No change on the two video clips (tracking swaps dominate there).
@@ -15,3 +15,4 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 - Goalkeeper: new rule; held out 9/24 -> 16/24 found, wrong 4 -> 2.
 - Image page: 3-step header, calibration folded away when detection is sure, table above the experimental box, rank numbers beside receivers.
 - Browser smoke test in tests/ (pages load, image page scores from taps).
+- Verdict floor in the UI raised to 0.08 xG (product choice, was 0.03/0.05 and fired on about half of decisions). Research code unchanged. TELL THE USER.
