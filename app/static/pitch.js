@@ -92,6 +92,14 @@
     return { total: hit - 0.7 * miss, hit, miss };
   }
 
+  // share of the line pixels that lie within 3 pixels of a line of the fitted pitch
+  function share(H, line, near, field, w, h) {
+    const col = [], used = new Set(); let total = 0; for (let i = 0; i < line.length; i++) total += line[i];
+    score(H, near, field, w, h, 2, col);
+    for (const [, , x, y] of col) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < w && v < h && line[v * w + u]) used.add(v * w + u); }
+    return used.size / Math.max(1, total);
+  }
+
   function search(lines, near, field, w, h) {
     const inside = p => p && p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h && field[Math.round(p[1]) * w + Math.round(p[0])];
     const N = lines.length, parallelish = [];                                  // two lines of one family cannot cross inside the visible grass
@@ -269,7 +277,8 @@
     scan(Object.assign({}, best), 6, 6, 2, [best.z - 0.012, best.z, best.z + 0.012], 8);
     const R = refine(moved(best.dx, best.dy, best.z), line, dilate(line, W, H, 2), field, W, H), s = score(R, dilate(line, W, H, 2), field, W, H, 4), fraction = s.hit / Math.max(1, s.hit + s.miss);
     const T = R.slice(); for (let i = 0; i < 6; i++) T[i] /= k;
-    return { ok: fraction >= 0.55 && s.hit >= 250 && (plausible(R) || plausibleAt(R, 52.5, 34)), toImage: T, toPitch: inv3(T), fraction, hit: s.hit };
+    const explained = share(R, line, dilate(line, W, H, 3), field, W, H);     // a fit that drifted or slid onto wrong lines leaves most of the white lines unaccounted for
+    return { ok: fraction >= 0.55 && s.hit >= 250 && explained >= 0.28 && (plausible(R) || plausibleAt(R, 52.5, 34)), toImage: T, toPitch: inv3(T), fraction, explained, hit: s.hit };
   }
   const api = { detect, auto, track, content, proj };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSPitch = api;

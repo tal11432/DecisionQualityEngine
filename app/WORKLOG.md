@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Video/live camera tracking no longer drifts onto wrong lines unnoticed: fits more than 5 m off 65 -> 23 of 660 samples, more frames show nothing instead (stage0/camera_test_results.txt).
 - Image page suggests and marks the carrier when the ball is clearly at someone's feet (30% of pictures with a carrier, 16/17 right; also 8% of free-ball frames); one tap on another player redoes it.
 - Video page finds the ball with no tap: 70% right on clips not used to tune it (20% wrong, 10% none); tap still overrides (stage0/ball_test_results.txt).
 - Filming a TV (phone camera): calibration right on 4/16 simulated photos; new screen straightening (4 taps) on all three pages gives 10/16 (stage0/tv_test_results.txt).

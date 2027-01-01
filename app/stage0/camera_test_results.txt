@@ -1,0 +1,8 @@
+Camera fit in the video analysis, 20 clips, 660 samples (every 0.2 s), median position error of the people in the frame (camera_eval.js), 2027-01-01.
+                                  <=2 m   2-5 m   >5 m (no warning)   not followed (nothing shown)
+before                              490     27          65                  78
+tracking also needs the fit to explain 28% of the white lines
+                                    508     15          23                 114
+The limit 0.28 was chosen on these clips (it rejects 23 of 32 bad and 5 of 246 good fits of a first sample).
+Decisions end to end (eval_decision.js, same 20 clips) did not measurably change: same best option 52/82 -> 47/78, lost over 10 points 7 -> 7.
+Calibration of still pictures is unchanged (it already required 35%).
