@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- The image and video pages now state that pass values are optimistic (predicted value of attacking-third decisions 31% above realised under this pass definition, 8% under the old one).
 - Team classification: new colour descriptor, kits pooled over the clip/match. Held out: 94.9% -> 95.9% right team, officials given a team 61% -> 39%. No change on the two video clips (tracking swaps dominate there).
 - Attack direction: fitted evidence score instead of one rule (held-out single frames 71% -> 75-76%; with accumulation, 93% right where it decides, 29/35 sequences).
 - Players: wrong calibration no longer deletes them (dev 79 -> 83.4% found). Small far players unchanged (more tiles / lower threshold did not pay).
