@@ -11,7 +11,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/video.html": self._send(200, open(os.path.join(HERE, "static", "video.html"), "rb").read(), "text/html")
         elif self.path in ("/", "/index.html"): self._send(200, open(os.path.join(HERE, "static", "index.html"), "rb").read(), "text/html")
-        elif self.path in ("/engine.js", "/models.js", "/detect.js", "/pitch.js", "/squad.js", "/video.js", "/video-page.js"): self._send(200, open(os.path.join(HERE, "static", self.path[1:]), "rb").read(), "text/javascript")
+        elif self.path in ("/engine.js", "/models.js", "/detect.js", "/pitch.js", "/squad.js", "/video.js", "/video-page.js", "/ball.js"): self._send(200, open(os.path.join(HERE, "static", self.path[1:]), "rb").read(), "text/javascript")
         else: self._send(404, json.dumps({"error": "not found"}))
     def do_POST(self):
         if self.path != "/api/score": return self._send(404, json.dumps({"error": "not found"}))

@@ -1,14 +1,16 @@
 /* The video page: sample the clip, follow the camera and the players, then play it back with the best option drawn. */
 (function () {
   const $ = id => document.getElementById(id), vid = $('vid'), cv = $('cv'), ctx = cv.getContext('2d'), STEP = 0.2, DETECT_EVERY = 2;
-  let A = null, keys = [], tool = 'carrier', show = true, picked = new Set(), memo = new Map(), busy = false;
+  let A = null, keys = [], tool = 'ball', show = true, picked = new Set(), memo = new Map(), busy = false;
   const stat = t => { $('stat').textContent = t; };
+  let ball = [];   // [{t, x, y (pixels of the analysed frame), p (pitch metres), lost}]
+  const BALL_STEP = 0.08;
   const seek = t => new Promise(res => { if (Math.abs(vid.currentTime - t) < 1e-3 && vid.readyState >= 2) return res(); vid.addEventListener('seeked', () => res(), { once: true }); vid.currentTime = t; });
-  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; keys = []; memo.clear(); vid.src = URL.createObjectURL(f); vid.onloadeddata = () => { cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
+  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; keys = []; ball = []; memo.clear(); vid.src = URL.createObjectURL(f); vid.onloadeddata = () => { cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
 
   async function analyse() {
     const from = Math.max(0, Math.min(+$('from').value, vid.duration - 0.5)), len = Math.max(1, Math.min(30, +$('len').value || 10)), to = Math.min(vid.duration - 0.05, from + len);
-    busy = true; $('go').disabled = true; vid.pause(); const bar = $('prog'); bar.hidden = false; A = null; keys = []; memo.clear(); picked.clear();
+    busy = true; $('go').disabled = true; vid.pause(); const bar = $('prog'); bar.hidden = false; A = null; keys = []; ball = []; memo.clear(); picked.clear();
     try {
       stat('טוען את מודל הזיהוי...'); const sess = await DSDetect.load(stat), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
       const W = Math.min(1920, vid.videoWidth), H = Math.round(vid.videoHeight * W / vid.videoWidth), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
@@ -25,13 +27,31 @@
         bar.value = (i + 1) / n; const left = (Date.now() - began) / (i + 1) * (n - i - 1) / 1000; stat(`מנתח ${i + 1}/${n}... נותרו בערך ${Math.ceil(left)} שניות`); await new Promise(r => setTimeout(r, 0));
       }
       if (!cams.some(c => c.toImage)) throw new Error('קווי המגרש לא זוהו באף פריים בקטע');
-      DSVideo.finalize(state, DSSquad); A = { from, to, cams, state, k: cv.width / W };
+      DSVideo.finalize(state, DSSquad); A = { from, to, cams, state, k: cv.width / W, W, H };
       const lost = cams.filter(c => !c.toImage).length; $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
-      stat(`הניתוח הסתיים. הקישו על מחזיק הכדור.${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
+      stat(`הניתוח הסתיים. בחרו "הכדור" והקישו עליו פעם אחת.${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
     } catch (e) { stat('הניתוח נכשל: ' + String(e && e.message || e).slice(0, 160)); }
     busy = false; bar.hidden = true; $('go').disabled = false; draw();
   }
   $('go').onclick = analyse;
+
+  // follow the ball from the tapped point to the end of the segment; carrier changes after that moment are derived from it
+  async function followBall(t0, x, y) {
+    busy = true; vid.pause(); const bar = $('prog'); bar.hidden = false;
+    try {
+      const off = document.createElement('canvas'); off.width = A.W; off.height = A.H; const g = off.getContext('2d', { willReadFrequently: true });
+      const grab = async t => { await seek(t); g.drawImage(vid, 0, 0, A.W, A.H); return { data: g.getImageData(0, 0, A.W, A.H).data, w: A.W, h: A.H }; };
+      const tr = DSBall.create(await grab(t0), x, y), n = Math.max(1, Math.floor((A.to - t0) / BALL_STEP)); let done = 0;
+      for (let i = 1; i <= n; i++) { tr.step(await grab(t0 + i * BALL_STEP)); done = i; bar.value = i / n; if (i % 5 === 0) { stat(`עוקב אחרי הכדור ${i}/${n}...`); await new Promise(r => setTimeout(r, 0)); } }
+      const track = tr.path().map((q, i) => { const t = t0 + i * BALL_STEP; let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; const m = c.toPitch && DSPitch.proj(c.toPitch, q.x, q.y); return { t, x: q.x, y: q.y, p: m ? [m[0], m[1]] : [0, 0], lost: q.lost > 0 || !m }; });
+      ball = ball.filter(b => b.t < t0 - 1e-6).concat(track);
+      const auto = DSVideo.carriersFromBall(A.state, track);
+      keys = keys.filter(k => k.t < t0 - 1e-6).concat(auto); memo.clear(); shown = null; await seek(t0);
+      stat('מחזיק הכדור נקבע לפי הכדור. אם הסימון הצהוב על הכדור סוטה, עצרו שם והקישו על הכדור שוב.');
+    } catch (e) { stat('מעקב הכדור נכשל: ' + String(e && e.message || e).slice(0, 160)); }
+    busy = false; bar.hidden = true; draw();
+  }
+  function ballAt(t) { let best = null; for (const b of ball) if (Math.abs(b.t - t) <= BALL_STEP && (!best || Math.abs(b.t - t) < Math.abs(best.t - t))) best = b; return best; }
 
   // image point (canvas pixels) of a pitch position at time t
   const at = (t, p) => { const q = DSVideo.imagePoint(A.cams, t, p, DSPitch.proj); return q && [q[0] * A.k, q[1] * A.k]; };
@@ -39,7 +59,7 @@
   // the decision at time t (computed once per sample time and correction state)
   function decide(t) {
     const s = Math.round((t - A.from) / STEP) * STEP + A.from, k = s.toFixed(2);
-    if (!memo.has(k)) { const scene = DSVideo.sceneAt(A.state, keys, s); let out = null;
+    if (!memo.has(k)) { const b = ballAt(s), scene = DSVideo.sceneAt(A.state, keys, s, b && !b.lost ? b.p : null); let out = null;
       if (scene && (scene.opponents.length || scene.keeper)) { try { const res = DS.scoreSituation(Object.assign({ threshold: 26 }, scene)); let space = null; if (scene.teammates.length) space = DS.spaceSearch(scene, 1)[0] || null; out = { scene, res, space }; } catch (e) { out = { error: e.message }; } }
       memo.set(k, out); }
     return memo.get(k);
@@ -56,6 +76,7 @@
     for (const tr of A.state.tracks) { const p = DSVideo.positionAt(tr, t); if (!p || tr.fixed === 'out') continue; const q = at(t, p); if (!q) continue; const team = DSVideo.teamAt(tr, t), me = carrier !== null && A.state.tracks[carrier], mine = me ? DSVideo.teamAt(me, t) : null;
       const col = tr.id === carrier ? '#e8b400' : tr.gk ? '#7b2d8b' : team === null ? '#bbbbbb' : mine === null ? (team === 0 ? '#4fe3ff' : '#ff7bd5') : team === mine ? '#2457b3' : '#c0392b';
       if (paused || tr.id === carrier) { ctx.strokeStyle = col; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.ellipse(q[0], q[1], 12 * u, 6 * u, 0, 0, 7); ctx.stroke(); } }
+    const bp = ballAt(t); if (bp) { ctx.strokeStyle = '#ffe600'; ctx.lineWidth = 2 * u; if (bp.lost) ctx.setLineDash([4 * u, 4 * u]); ctx.beginPath(); ctx.arc(bp.x * A.k, bp.y * A.k, 9 * u, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     const d = decide(t);
     if (d && d.res) { const from = at(t, metres(d.scene.carrier));
       d.res.options.forEach((o, i) => { if (!((show && i === 0) || (paused && picked.has(key(o))))) return; const to = at(t, metres(o.target)); if (from && to) arrow(from, to, o.score >= 60 ? '#1d9a5b' : o.score >= 40 ? '#7aa84a' : '#d1a21c', false, (o.kind === 'shot' ? 'בעיטה ' : '') + o.score); });
@@ -85,6 +106,7 @@
   cv.addEventListener('pointerdown', e => {
     if (!A || busy) return; if (!vid.paused) { vid.pause(); return; }
     const r = cv.getBoundingClientRect(), c = [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height], t = vid.currentTime, reach = 45 * cv.width / 900; let best = null, bd = reach;
+    if (tool === 'ball') { followBall(t, c[0] / A.k, c[1] / A.k); return; }
     for (const tr of A.state.tracks) { const p = DSVideo.positionAt(tr, t); const q = p && at(t, p); if (!q) continue; const d = Math.hypot(c[0] - q[0], (c[1] - (q[1] - reach * 0.4)) * 0.8); if (d < bd) { bd = d; best = tr; } }
     if (!best) { stat('לא זוהה כאן שחקן.'); return; }
     if (tool === 'carrier') { if (DSVideo.teamAt(best, t) === null && A.state.centres) { const col = best.samples.map(s => s.color).filter(Boolean).pop(); if (col) best.fixed = DSSquad.nearer(col, A.state.centres); } keys = DSVideo.setCarrier(keys, keys.length ? t : A.from, best.id); stat('מחזיק הכדור נקבע. נגנו, ובכל מסירה הקישו על המקבל.'); }
@@ -92,5 +114,5 @@
     else if (tool === 'out') { best.fixed = 'out'; best.gk = false; }
     else { const id = DSVideo.carrierAt(keys, t), me = id !== null ? A.state.tracks[id] : null; if (!me) { stat('קבעו קודם את מחזיק הכדור.'); return; } const mine = DSVideo.teamAt(me, t); best.gk = false; best.fixed = tool === 'mate' ? mine : 1 - mine; }
     changed(); });
-  window.DSVideoPage = { state: () => A, keys: () => keys, decide: t => decide(t) };
+  window.DSVideoPage = { state: () => A, keys: () => keys, ball: () => ball, decide: t => decide(t) };
 })();

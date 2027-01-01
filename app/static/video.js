@@ -54,15 +54,33 @@
   // carrier keyframes: [{t, id}] sorted by time; id null = nobody (ball in flight)
   const carrierAt = (keys, t) => { let id = null; for (const k of keys) { if (k.t <= t + 1e-3) id = k.id; else break; } return id; };
   function setCarrier(keys, t, id) { const out = keys.filter(k => Math.abs(k.t - t) > 0.15); out.push({ t, id }); return out.sort((a, b) => a.t - b.t); }
+  /* Carrier changes implied by the ball: samples [{t, p: ball on the ground in pitch metres, lost}] in time order. A player takes the ball when he is the nearest one,
+     within `take` metres, for `steady` samples in a row; nobody has it after the ball has been further than `free` metres from everyone for as long. */
+  const BALL = { take: 2.0, free: 4.0, still: 1.5, steady: 3 };
+  function carriersFromBall(state, samples) {
+    const keys = []; let holder = null, want = null, run = 0, since = 0, takenAt = null;
+    for (const s of samples) {
+      if (s.lost) { run = 0; continue; }
+      let id = null, best = Infinity; for (const tr of state.tracks) { if (tr.fixed === 'out' || teamAt(tr, s.t) === null) continue; const p = positionAt(tr, s.t); if (!p) continue; const d = Math.hypot(p[0] - s.p[0], p[1] - s.p[1]); if (d < best) { best = d; id = tr.id; } }
+      let now = best <= BALL.take ? id : best > BALL.free ? null : holder;
+      // a ball that has not moved since he took it is still his, even when his track is missed for a while
+      if (now === null && holder !== null && Math.hypot(s.p[0] - takenAt[0], s.p[1] - takenAt[1]) <= BALL.still) now = holder;
+      if (now === holder && keys.length) { run = 0; continue; }
+      if (!keys.length) { keys.push({ t: s.t, id: now }); holder = now; takenAt = s.p; continue; }
+      if (now !== want || run === 0) { want = now; run = 1; since = s.t; } else run++;
+      if (run >= BALL.steady) { keys.push({ t: since, id: want }); holder = want; takenAt = s.p; run = 0; }
+    }
+    return keys;
+  }
   // the scene at time t in the scoring engine's units, or null when there is no carrier (or he is not tracked at that moment)
-  function sceneAt(state, keys, t) {
-    const id = carrierAt(keys, t); if (id === null) return null; const me = state.tracks[id], mine = me && teamAt(me, t); const at = me && positionAt(me, t); if (!at || mine === null || mine === undefined) return null;
+  function sceneAt(state, keys, t, ballPitch) {     // ballPitch: where the ball is, used for a carrier whose own track is missing
+    const id = carrierAt(keys, t); if (id === null) return null; const me = state.tracks[id], mine = me && teamAt(me, t); const at = me && (positionAt(me, t) || ballPitch || null); if (!at || mine === null || mine === undefined) return null;
     const scene = { carrier: SB(at), teammates: [], opponents: [], keeper: null }; let keeperDist = 1e9;
     for (const tr of state.tracks) { if (tr.id === id) continue; const p = positionAt(tr, t); if (!p) continue; const q = SB(p); if (q[0] < -3 || q[0] > 123 || q[1] < -3 || q[1] > 83) continue; const c = [Math.max(0, Math.min(120, q[0])), Math.max(0, Math.min(80, q[1]))];
       if (tr.gk) { const d = Math.hypot(120 - c[0], 40 - c[1]); if (d < keeperDist) { keeperDist = d; scene.keeper = c; } } else { const team = teamAt(tr, t); if (team === mine) scene.teammates.push(c); else if (team !== null) scene.opponents.push(c); } }
     scene.carrier = [Math.max(0, Math.min(120, scene.carrier[0])), Math.max(0, Math.min(80, scene.carrier[1]))];
     return scene;
   }
-  const api = { CFG, link, finalize, teamAt, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
+  const api = { CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSVideo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

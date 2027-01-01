@@ -51,7 +51,7 @@ Working instructions for the next improvements of the Decision Score app. The fi
 
 ## Stage 3: analysis of an uploaded video
 
-**Status:** first version in `static/video.html`. The tracking is the weak part: a tapped player is still followed 2 s later in only 50-57% of cases on two test clips. The carrier is chosen by tapping (no ball detection).
+**Status:** first version in `static/video.html`. The tracking is the weak part: a tapped player is still followed 2 s later in only 50-57% of cases on two test clips. The ball is tracked from one tap (89% / 69% of frames right on two clips) and the carrier derived from it; no automatic ball detection.
 
 **Goal.** Upload a clip; each frame shows the carrier's best decision, including the pass into space.
 

@@ -42,14 +42,15 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <div class="bar" id="bar2"><button class="p" id="play" disabled>▶ נגן</button><button class="s" id="back">⏴</button><button class="s" id="fwd">⏵</button><span id="clock" class="mute"></span>
     <button class="s" id="toggle">הסתר את האפשרות הטובה</button></div>
   <div class="bar" id="tools">
-    <span class="mute">בעצירה, הקישו על שחקן:</span>
-    <button class="tool on" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button>
+    <span class="mute">בעצירה, הקישו:</span>
+    <button class="tool on" data-t="ball"><span class="dot" style="background:#ffe600"></span>הכדור</button>
+    <button class="tool" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button>
     <button class="tool" data-t="mate"><span class="dot" style="background:#2457b3"></span>חבר קבוצה</button>
     <button class="tool" data-t="opp"><span class="dot" style="background:#c0392b"></span>יריב</button>
     <button class="tool" data-t="gk"><span class="dot" style="background:#7b2d8b"></span>שוער יריב</button>
     <button class="tool" data-t="out">לא שחקן</button>
     <button class="s" id="nobody">מכאן אין מחזיק (הכדור באוויר)</button></div>
-  <p class="mute">הכדור לא מזוהה אוטומטית: בכל פעם שהוא עובר לשחקן אחר, עצרו והקישו עליו. המעקב ממשיך אותו עד ההקשה הבאה.</p>
+  <p class="mute">הקשה אחת על הכדור, והמעקב ממשיך אותו וקובע את מחזיק הכדור. הוא טועה לפעמים, בעיקר בכדור מהיר או מוסתר: עצרו והקישו על הכדור שוב, או קבעו מחזיק ידנית.</p>
 </section>
 <section class="card">
   <div id="verdict" class="mute">העלו קטע ולחצו "נתח".</div>
@@ -58,5 +59,5 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <p class="mute">25 = אפשרות שלא משנה כלום; 100 = 0.70 xG ומעלה. הציון אומת על רגעי החלטה בשליש ההתקפי, לא על כל פריים בווידאו. "מסירה לשטח" ניסיונית.</p>
 </section>
 </main>
-<script src="models.js"></script><script src="engine.js"></script><script src="detect.js"></script><script src="pitch.js"></script><script src="squad.js"></script><script src="video.js"></script><script src="video-page.js"></script>
+<script src="models.js"></script><script src="engine.js"></script><script src="detect.js"></script><script src="pitch.js"></script><script src="squad.js"></script><script src="ball.js"></script><script src="video.js"></script><script src="video-page.js"></script>
 </body></html>

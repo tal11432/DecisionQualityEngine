@@ -19,3 +19,19 @@ def test_link_carrier_and_scene():
     r = json.loads(subprocess.run(["node", "-e", js, STATIC], capture_output=True, text=True, check=True).stdout)
     assert (r["n"], r["mates"], r["opps"]) == (4, 1, 2)
     assert abs(r["x"] - 71.5 * 120 / 105) < 0.1 and r["gone"] is None and r["late"] is None
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_ball_tracker_and_carrier_from_ball():
+    js = """
+    const B = require(process.argv[1] + '/ball.js'), V = require(process.argv[1] + '/video.js');
+    const W = 400, H = 240;
+    const frame = i => { const d = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = 4 * (y * W + x), n = (x * 7 + y * 13) % 23; d[p] = 40 + n; d[p + 1] = 120 + n; d[p + 2] = 40; d[p + 3] = 255; }
+      const bx = 100 + 8 * i; for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (x * x + y * y <= 16) { const p = 4 * ((120 + y) * W + bx + x); d[p] = d[p + 1] = d[p + 2] = 240; } return { data: d, w: W, h: H }; };
+    const tr = B.create(frame(0), 100, 120); let last; for (let i = 1; i < 20; i++) last = tr.step(frame(i));
+    const track = (id, x) => ({ id, team: id % 2, gk: false, colours: [], samples: [0, 1, 2, 3].map(t => ({ t, p: [x, 30], team: id % 2 })) });
+    const balls = []; for (let t = 0; t <= 3.001; t += 0.1) balls.push({ t, p: [t < 1 ? 50 : t < 2 ? 55 : 60, 30], lost: false });
+    console.log(JSON.stringify({ x: last.x, y: last.y, path: tr.path().length, keys: V.carriersFromBall({ tracks: [track(0, 50), track(1, 60)] }, balls).map(k => k.id) }));
+    """
+    r = json.loads(subprocess.run(["node", "-e", js, STATIC], capture_output=True, text=True, check=True).stdout)
+    assert abs(r["x"] - 252) < 4 and abs(r["y"] - 120) < 4 and r["path"] == 20
+    assert r["keys"] == [0, None, 1]

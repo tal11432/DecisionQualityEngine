@@ -1,0 +1,4 @@
+Ball tracker (static/ball.js), one tap on the annotated ball, a new tap after 0.4 s of error; "right" = within 20 px at 1920x1080. 10 s clips at 25 fps.
+SNGS-050 (development): every frame 89% right, 3 taps; every 2nd frame 89%, 3 taps.
+SNGS-116 (held out, tracker unchanged): every frame 69% right, 6 taps; every 2nd frame 70%, 5 taps.
+Carrier derived from the ball: not measured against annotations (checked once in the browser on a static ball at a corner).
