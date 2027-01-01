@@ -31,7 +31,7 @@ if (process.env.SQUAD_CFG) Object.assign(S.CFG, JSON.parse(process.env.SQUAD_CFG
   const pc = (a, b) => b ? `${a}/${b} (${(100 * a / b).toFixed(0)}%)` : '-';
   console.log(`frames ${tot.frames}; players+keepers found ${pc(tot.found, tot.gt)}; detections that are real people ${pc(tot.detOk, tot.det)}`);
   console.log(`team pairs right ${pc(tot.pairOk, tot.pairs)}; labels right given the true carrier (missed players count as wrong) ${pc(tot.relabelOk, tot.relabel)}; referees taken for players ${pc(tot.refAsPlayer, tot.ref)}`);
-  console.log(`keeper found ${pc(tot.gkOk, tot.gk)}, wrong keeper marked ${tot.gkFalse}; ball found ${pc(tot.ballOk, tot.ball)}; carrier right ${pc(tot.carrierOk, tot.carrier)}, wrong ${tot.carrierWrong}, not decided ${tot.carrier - tot.carrierOk - tot.carrierWrong}`);
+  console.log(`keeper found ${pc(tot.gkOk, tot.gk)}, wrong keeper marked ${tot.gkFalse}; ball and carrier: not detected by the tool`);
   console.log(`median time per frame ${tot.ms.sort((a, b) => a - b)[tot.ms.length >> 1]} ms (native runtime)`);
   fs.writeFileSync(out, JSON.stringify(rows));
 })();

@@ -222,20 +222,23 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     const w=Math.min(1920,img.width),hh=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(img,0,0,w,hh);const k=img.width/w;
     let cal=null;if(imode()){const sx=105/120,sy=68/80;cal={confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}}
     const r=await DSSquad.analyze({data:g.getImageData(0,0,w,hh).data,w,h:hh},run,cal,stat);if(mine!==img)return;
-    squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down})),waiting:null};
-    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור.`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;draw()}
-  catch(e){stat('הזיהוי האוטומטי אינו זמין כאן (נדרש חיבור לאינטרנט; בתוך הקישור הפרטי של claude.ai הורדת המודל חסומה). סמנו ידנית.')}}
+    squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
+    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור עצמו לא מזוהה).`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;draw()}
+  catch(e){stat('הזיהוי האוטומטי אינו זמין כאן (נדרש חיבור לאינטרנט; בתוך הקישור הפרטי של claude.ai הורדת המודל חסומה). סמנו ידנית. פרטי התקלה: '+String(e&&e.message||e).slice(0,120))}}
 // fill all marks from the detection, with `team` as the attacking side
 function applySquad(carrierIdx,team){const me=carrierIdx>=0?squad.list[carrierIdx]:null;if(me){const v=toMark(me.img);if(v)S.carrier=v}
   S.mates=[];S.opps=[];S.gk=null;let skipped=0;
   squad.list.forEach((p,i)=>{if(i===carrierIdx)return;const v=toMark(p.img);if(!v)return;if(p.down)v.down=true;
     if(p.role==='gk')S.gk=v;else if(p.team===null){skipped++}else if(p.team===team)S.mates.push(v);else S.opps.push(v)});
   squad=null;stat(`סומנו ${S.mates.length} חברי קבוצה, ${S.opps.length} יריבים${S.gk?' ושוער':' (שוער לא זוהה: סמנו אותו)'}. ${skipped?skipped+' אנשים לא שויכו (שופטים או לא ברורים). ':''}בדקו; לתיקון קבוצה בחרו את הכלי המתאים והקישו על השחקן.`);changed()}
-function squadTap(p){const f=fit(),ip=imgFromCanvas(p);let best=-1,bd=1e9;
+function squadTap(p){const ip=imgFromCanvas(p);let best=-1,bd=1e9;
   squad.list.forEach((q,i)=>{const b=q.box,pad=(b[2]-b[0])*0.35;if(ip[0]<b[0]-pad||ip[0]>b[2]+pad||ip[1]<b[1]-pad||ip[1]>b[3]+pad)return;const d=Math.hypot(ip[0]-(b[0]+b[2])/2,ip[1]-(b[1]+b[3])/2);if(d<bd){bd=d;best=i}});
-  if(squad.waiting){if(best<0||squad.list[best].team===null){stat('הקישו על שחקן מהקבוצה של מחזיק הכדור.');return}S.carrier=squad.waiting;applySquad(-1,squad.list[best].team);return}
-  if(best>=0&&squad.list[best].team!==null){applySquad(best,squad.list[best].team);return}
-  const v=clampP(C2P(p));squad.waiting=v;S.carrier=v;if(best>=0)squad.list.splice(best,1);stat('הקבוצה של השחקן הזה לא ברורה. הקישו עכשיו על אחד מחברי קבוצתו.');draw()}
+  // a tap beside the player (on the ball at their feet) takes the nearest feet within one body height
+  if(best<0){bd=1;squad.list.forEach((q,i)=>{const d=Math.hypot(ip[0]-q.img[0],ip[1]-q.img[1])/Math.max(1,q.box[3]-q.box[1]);if(d<bd){bd=d;best=i}})}
+  const teamOf=q=>q.team!==null?q.team:DSSquad.nearer(q.color,squad.centres);                 // a player the user points at belongs to one of the two teams
+  if(squad.waiting){if(best<0||teamOf(squad.list[best])===null){stat('הקישו על שחקן מהקבוצה של מחזיק הכדור.');return}S.carrier=squad.waiting;applySquad(-1,teamOf(squad.list[best]));return}
+  if(best>=0&&teamOf(squad.list[best])!==null){applySquad(best,teamOf(squad.list[best]));return}
+  const v=clampP(C2P(p));squad.waiting=v;S.carrier=v;if(best>=0)squad.list.splice(best,1);stat('לא זוהה כאן שחקן. הקישו עכשיו על אחד מחברי קבוצתו.');draw()}
 function drawSquad(u){if(!squad)return;for(const p of squad.list){const q=canvasFromImg(p.img),col=p.role==='gk'?COL.gk:p.team===0?'#4fe3ff':p.team===1?'#ff7bd5':'#bbbbbb';ctx.strokeStyle=col;ctx.lineWidth=2.5*u;ctx.beginPath();ctx.ellipse(q[0],q[1],11*u,6*u,0,0,7);ctx.stroke()}}
 // marks stay on the same picture points when the calibration changes
 function remap(oldHi){const move=v=>{if(!v)return v;const n=clampP(ap(Hc,ap(oldHi,v)));if(v.down)n.down=true;return n};S.carrier=move(S.carrier);S.gk=move(S.gk);S.mates=S.mates.map(move);S.opps=S.opps.map(move)}

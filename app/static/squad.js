@@ -77,7 +77,8 @@
     if (!calib || !calib.toPitch) return;
     let gk = null;
     for (const p of r.players) { const q = project(calib.toPitch, p.foot); p.pitch = q; if (q[0] < 92 || Math.abs(q[1] - 34) > 14) continue;
-      const odd = !c || !p.color ? 0 : Math.min(dist(p.color, c[0]), dist(p.color, c[1])); if (odd < CFG.oddShirt) continue;
+      // no colour at all means the kit is as green as the grass (it was masked out): that is odd too
+      const odd = !c ? 0 : !p.color ? CFG.oddShirt : Math.min(dist(p.color, c[0]), dist(p.color, c[1])); if (odd < CFG.oddShirt) continue;
       const value = odd - 2 * (105 - q[0]) - Math.abs(q[1] - 34); if (!gk || value > gk.value) gk = { p, value }; }
     if (gk) { gk.p.role = 'gk'; gk.p.team = null; }
   }
@@ -86,6 +87,8 @@
     const me = r.players[carrier], mine = me ? me.team : null;
     return r.players.map((p, i) => i === carrier ? 'carrier' : p.role === 'gk' ? 'gk' : p.team === null || mine === null ? null : p.team === mine ? 'mate' : 'opp');
   }
-  const api = { analyze, label, assignTeams, infer, nms, shirt, teams, grassAround, CFG };
+  // the team whose colour is closer: used for a player the user points at, who is certainly on one of the two teams
+  const nearer = (color, centres) => color && centres ? (dist(color, centres[0]) <= dist(color, centres[1]) ? 0 : 1) : null;
+  const api = { analyze, label, assignTeams, nearer, infer, nms, shirt, teams, grassAround, CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSSquad = api;
 })(typeof window !== 'undefined' ? window : globalThis);

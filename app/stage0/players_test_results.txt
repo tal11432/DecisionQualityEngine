@@ -1,4 +1,4 @@
 frames 24; players+keepers found 269/331 (81%); detections that are real people 294/312 (94%)
 team pairs right 1308/1382 (95%); labels right given the true carrier (missed players count as wrong) 68/81 (84%); referees taken for players 12/23 (52%)
-keeper found 7/16 (44%), wrong keeper marked 2; ball found 9/24 (38%); carrier right 5/11 (45%), wrong 6, not decided 0
-median time per frame 3848 ms (native runtime)
+keeper found 7/16 (44%), wrong keeper marked 2; ball and carrier: not detected by the tool
+median time per frame 2923 ms (native runtime)
