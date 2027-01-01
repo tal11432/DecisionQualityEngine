@@ -5,7 +5,7 @@
 Upload a screenshot (optional), choose which part of the pitch it shows or calibrate the perspective from known pitch corners (4-5 clicks), and mark the ball carrier, teammates, opponents and the opposing keeper (drag to move, right-click to delete). Choose whether the attacked goal is on the right or the left of the picture. The app scores every option it can see (a shot from x >= 60 and ground passes of 3-40 m to the marked teammates) and lists up to 10 above the score threshold; click rows in the table to draw them on the image.
 
 ## Automatic calibration (roadmap stage 1)
-`static/pitch.js` calibrates a broadcast frame by itself: grass mask, thin bright line pixels, Hough lines, search over which line is which, refinement, goal posts as tie-breaker. Handles appear for correction; manual calibration remains available.
+`static/pitch.js` calibrates a broadcast frame by itself: grass mask, thin bright line pixels, Hough lines, search over which line is which, refinement, goal posts as tie-breaker. Handles appear for correction; manual calibration remains available. A view of the centre circle (no penalty area) is calibrated from the circle, the halfway line and a touchline; the attack is then taken to go right unless set otherwise (before 2027-01 such views were fitted as a goal end, about 50 m wrong).
 
 Evaluation: annotated SoccerNet calibration frames that show a penalty area (`stage0/fetch_testset.py`, for local testing only, not committed), `stage0/to_rgba.py` then `node stage0/eval_pitch.js <dir> out.json`. The error is the distance in metres from annotated line points to the corresponding template line; a frame passes when the median is at most 1 m.
 
@@ -33,9 +33,11 @@ Read the limits in `reports/decision_score_v1.md`: the score is validated in the
 
 ## Video (roadmap stage 3, experimental): `static/video.html`
 
-Upload a clip (one continuous camera shot, attack toward the visible goal, up to 30 s). The page follows the camera on the pitch lines (every 0.2 s), detects players (every 0.4 s) and links them into tracks. Tap the ball once: `static/ball.js` follows it (a moving search window, camera motion removed, look + colour + movement, several paths kept alive) and the carrier is derived from it; tap the ball again where the track drifts, or set the carrier by hand. Measured in `stage0/ball_test_results.txt`: 89% of frames right on the development clip (3 taps per 10 s), 69% on the held-out one (6 taps). Playback draws the best option (and the best pass into space); pausing shows the table; a button hides or shows the best option.
+Upload a clip (up to 30 s; camera cuts are handled, see stage 5 below). The page follows the camera on the pitch lines (every 0.2 s), detects players (every 0.4 s) and links them into tracks. Tap the ball once: `static/ball.js` follows it (a moving search window, camera motion removed, look + colour + movement, several paths kept alive) and the carrier is derived from it; tap the ball again where the track drifts, or set the carrier by hand. Measured in `stage0/ball_test_results.txt`: 89% of frames right on the development clip (3 taps per 10 s), 69% on the held-out one (6 taps). Playback draws the best option (and the best pass into space); pausing shows the table; a button hides or shows the best option.
 
-Measured on two 10 s annotated clips (SoccerNet Game State, `stage0/video_test_results.txt`): camera followed on all samples, median player position error 0.39 m / 0.55 m (held out); a tapped player was still followed 2 s later in 57% / 50% of cases; keeper labelled 24/24 / 0/24. In headless Chromium, 4 s of video took about 78 s to analyse.
+Measured on two 10 s annotated clips (SoccerNet Game State, `stage0/video_test_results.txt`): camera followed on all samples, median player position error 0.39 m / 0.55 m (held out); a tapped player was still followed 2 s later in 57% / 50% of cases; keeper labelled 24/24 / 0/24. In headless Chromium with 4 cores, analysing a 6 s clip took about 1 minute through `python app/server.py` and 2 minutes opened as a file; following the ball after a tap took about half a minute more.
+
+End to end (13 clips, small sample, `stage0/decision_test_results.txt`): after one tap on the ball the right carrier was named in 43 of 56 moments, a wrong one in 3, none in 10. With the carrier and attack direction given, following the video's advice instead of the advice from the annotated positions lost more than 10 points twice.
 
 ## Live (roadmap stage 4, experimental): `static/live.html`
 
