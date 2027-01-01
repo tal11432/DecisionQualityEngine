@@ -28,3 +28,8 @@ Suggesting the carrier from ONE picture (squad.js suggestCarrier), annotated pla
   someone within 1.5 m of the ball (56 frames): suggested on 17, right 16
   nobody within 1.5 m (168 frames):             suggested on 14 (wrong, or at best the next receiver)
 With detected players instead of annotated boxes it was only tried in the browser on 4 frames (one of them, a ball in flight, got a wrong suggestion under the looser rule).
+
+Check on 7 more clips fetched afterwards (test split 120 126 134 138 146 190 194, frames 375-525, open play; nothing changed after seeing them):
+  ball path with no tap: right 62%, wrong 28%, none 10% of 478 frames
+  carrier (eval_carrier.js, of 40 moments): no tap 23 right / 1 wrong / 16 none; one tap 28 / 1 / 11; annotated ball 29 / 0 / 11
+  one-picture suggestion: 34 frames with a carrier: suggested on 10, all right; 62 frames without: suggested on 5 (8%)

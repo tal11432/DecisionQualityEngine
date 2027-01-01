@@ -69,7 +69,7 @@
       const lost = cams.filter(c => !c.toImage).length;
       let found = false; try { found = await findBall(bar); } catch (e) { ball = []; console.warn('ball search failed', e && e.stack || e); }      // without it the user taps the ball, as before
       memo.clear(); $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
-      stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים)` : ''}. ${found ? 'הכדור זוהה אוטומטית (בערך 7 מ-10 פריימים נכונים): אם העיגול הצהוב לא על הכדור, עצרו שם והקישו עליו.' : 'בחרו "הכדור" והקישו עליו.'}${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
+      stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים)` : ''}. ${found ? 'הכדור זוהה אוטומטית (נכון ב-6 עד 7 מכל 10 פריימים): אם העיגול הצהוב לא על הכדור, עצרו שם והקישו עליו.' : 'בחרו "הכדור" והקישו עליו.'}${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
     } catch (e) { stat('הניתוח נכשל: ' + (/קווי המגרש/.test(e && e.message) ? e.message + '. צריך צילום רחב שרואים בו קווים, למשל את רחבת ה-16.' : DSDetect.why(e))); }
     busy = false; bar.hidden = true; $('go').disabled = false; draw();
   }
