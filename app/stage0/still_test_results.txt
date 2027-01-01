@@ -1,0 +1,9 @@
+A single screenshot end to end (eval_still_decision.js), 20 broadcast clips, a frame every 0.6 s with a carrier (72 moments), one perfect tap on the carrier, 2027-01-02.
+Calibration (64 moments with a carrier detected; median position error of the people in the frame):
+                                 <=2 m    2-5 m    >5 m
+  the tool was confident          47        0        1
+  the tool was not sure            1        4       10
+So an unsure calibration is usually far off. Since then the picture page warns above the scores and does not mark everything by itself when unsure.
+Same best option as with the annotated positions: 34 of 63 answered (32 of 50 when confident); advice lost over 10 points: 2.
+Keeper (64): none in view 51, right 3, invented 7, missed 2, wrong place 1.
+(The clips are long wide shots; screenshots the user chooses, around the penalty area, have more lines and should calibrate more often.)

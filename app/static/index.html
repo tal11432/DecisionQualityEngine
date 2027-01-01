@@ -215,7 +215,7 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=ra
   if(pan){V.x+=r[0]-prev[0];V.y+=r[1]-prev[1];clampView();draw()}});
 function release(e,cancelled){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(pinch){if(pts.size===0)pinch=null;return}
-  if(drag){const d=drag;drag=null;if(d.cal===undefined)redo=null;if(d.cal!==undefined){res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
+  if(drag){const d=drag;drag=null;if(d.cal===undefined)redo=null;if(d.cal!==undefined){calWarn=false;res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
   else if(tap&&!cancelled)place(tap.p);
   tap=null;pan=null}
 cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointercancel',e=>release(e,true));
@@ -228,10 +228,11 @@ tvBtn.onclick=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText;c
   picking=DSScreen.pick(cv,calmsg,pts=>{picking=null;tvBtn.textContent=tvText;const q=pts.map(imgFromCanvas),order=DSScreen.order(q);if(!order){calmsg('אלה לא נראות כמו 4 פינות של מסך. נסו שוב.');return draw()}
     const [w,h]=DSScreen.outSize(order),c=document.createElement('canvas');c.width=w;c.height=h;const scr=DSScreen.create();scr.set(order);scr.draw(c.getContext('2d'),img,w,h);tvBtn.hidden=true;load(c)})};
 document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText}tvBtn.hidden=false;load(im)};im.src=u};
-function load(im){redo=null;img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
+function load(im){redo=null;img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;calWarn=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- all players at once (squad.js): detected positions are kept in image pixels until the user taps the carrier
-let squad=null,redo=null,calSure=false,centreView=false;
+// calWarn: the automatic calibration was not sure and nobody has fixed the lines since (in the tests such a fit was usually far off)
+let squad=null,redo=null,calSure=false,calWarn=false,centreView=false;
 // a view of the centre circle has no goal: choosing the attacked side turns the calibration and the marks by 180 degrees instead of asking to calibrate again
 function turnAround(){const F=[[-1,0,120],[0,-1,80],[0,0,1]],mul=(a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j])),f=p=>p&&Object.assign([120-p[0],80-p[1]],p.down?{down:true}:{});
   Hc=mul(F,Hc);Hi=mul(Hi,F);PRESETS.auto.pts=PRESETS.auto.pts.map(f);S.carrier=f(S.carrier);S.gk=f(S.gk);S.mates=S.mates.map(f);S.opps=S.opps.map(f)}
@@ -246,9 +247,9 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     if(mine!==img)return;
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
     if(r.doubt){document.getElementById('setup').open=true;document.getElementById('calmsg').textContent='⚠ המגרש כנראה לא זוהה נכון: לפי הקווים רבים מהשחקנים עומדים מחוץ למגרש. גררו את הריבועים הכתומים או לחצו "כיול ידני".';}
-    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור לא זוהה בבירור).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
+    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור לא זוהה בבירור).${calWarn?' ⚠ זיהוי המגרש לא בטוח: תקנו קודם את הקווים.':''}${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
     // the ball is clearly at one person's feet: mark everything at once; a tap with the carrier tool on someone else redoes it
-    if(squad&&guess!==null&&!S.carrier&&squad.list[guess].team!==null&&squad.list[guess].role!=='gk'&&toMark(squad.list[guess].img)){const keep={list:squad.list.slice(),centres:squad.centres,waiting:null};applySquad(guess,squad.list[guess].team);redo=keep;
+    if(squad&&!calWarn&&guess!==null&&!S.carrier&&squad.list[guess].team!==null&&squad.list[guess].role!=='gk'&&toMark(squad.list[guess].img)){const keep={list:squad.list.slice(),centres:squad.centres,waiting:null};applySquad(guess,squad.list[guess].team);redo=keep;
       stat('נראה שהכדור אצל השחקן המסומן בצהוב, וסומן הכול. אם לא: בחרו "מחזיק הכדור" והקישו על השחקן הנכון.')}draw()}
   catch(e){stat('הזיהוי האוטומטי לא עבד. '+DSDetect.why(e)+' אפשר להמשיך בסימון ידני.')}}
 // fill all marks from the detection, with `team` as the attacking side
@@ -290,13 +291,13 @@ function autoCalibrate(){if(!img)return;const m=document.getElementById('calmsg'
     const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return fail()}
     leftGoal=map([120,40])[0]<map([101.14,40])[0];document.getElementById('side').value=leftGoal?'left':'right';
     PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];if(!r.confident)document.getElementById('setup').open=true;adjusting=!r.confident||document.getElementById('setup').open;document.getElementById('adj').checked=adjusting;
-    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;centreView=!!r.centre;if(centreView)m.textContent+=' זוהה אמצע המגרש: אין שער בתמונה, ומניחים שתוקפים ימינה. אפשר לשנות ב"השער שתוקפים".';res=null;render();changed();players()},30)}
+    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;calWarn=!r.confident;centreView=!!r.centre;if(centreView)m.textContent+=' זוהה אמצע המגרש: אין שער בתמונה, ומניחים שתוקפים ימינה. אפשר לשנות ב"השער שתוקפים".';res=null;render();changed();players()},30)}
 document.getElementById('calauto').onclick=autoCalibrate;
 document.getElementById('setup').ontoggle=e=>{adjusting=e.target.open&&imode();document.getElementById('adj').checked=adjusting;draw()};
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
   const h=solveH(calPts,P.pts),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
-  calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
+  calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;calWarn=false;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
 document.getElementById('side').onchange=e=>{
   const shown=p=>p&&P2C(p),carrier=shown(S.carrier),mates=S.mates.map(shown),opps=S.opps.map(shown),gk=shown(S.gk),wasImage=imode();   // keep the marks where the user put them
   leftGoal=e.target.value==='left';
@@ -336,6 +337,7 @@ function heb(t){for(const [re,f] of HEB){const m=t.match(re);if(m)return f(m)}re
 function hebErr(t){return {'place the ball carrier':'הניחו את מחזיק הכדור.','place at least one opponent (or the opposing keeper)':'סמנו לפחות יריב אחד (או את השוער היריב).'}[t]||t}
 function render(){const msg=document.getElementById('msg'),tb=document.getElementById('tbl'),w=document.getElementById('warns'),foot=document.getElementById('foot');
   w.innerHTML='';if(!res){tb.hidden=true;foot.textContent='';return}
+  if(calWarn&&imode()){const d=document.createElement('div');d.className='warn';d.textContent='⚠ זיהוי המגרש לא בטוח, ובמקרים כאלה הוא בדרך כלל שגוי בהרבה: אל תסמכו על הציונים לפני שתיקנתם את הקווים (גררו את הריבועים הכתומים) או כיילתם ידנית.';w.appendChild(d)}
   msg.className='mute';msg.textContent=res.options.length?`${res.options.length} אפשרויות מעל הסף ${res.threshold} (מתוך ${res.n_options} שנבחנו)`:`${res.zone==='attacking'?'':'מחוץ לשליש ההתקפי זה רגיל: הציונים קרובים ל-25. '}אין אפשרות מעל הסף ${res.threshold} (נבחנו ${res.n_options}). הורידו את הסף כדי לראות.`;
   res.warnings.forEach(t=>{const d=document.createElement('div');d.className='warn';d.textContent='⚠ '+heb(t);w.appendChild(d)});
   // 0.08 xG is a product choice (about the share of decisions the verdict flagged before the pass value changed), not something measured: see app/WORKLOG.md
