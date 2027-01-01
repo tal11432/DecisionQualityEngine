@@ -85,6 +85,33 @@ def forward(P, x):
 
 
 # ---------------------------------------------------------------- training
+def paste_balls(v, X, P, has, rng):
+    """Copy the ball of another window onto this one, moving between the three frames. Returns its position in the middle frame."""
+    j = rng.choice(has)
+    r = 6
+    cx, cy = int(round(P[j, 1, 0])), int(round(P[j, 1, 1]))
+    if not (r <= cx < BIG - r and r <= cy < BIG - r):
+        return None
+    ball = X[j, cy - r:cy + r + 1, cx - r:cx + r + 1, 3:6].astype(np.float32) / 255.0
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    alpha = np.clip((5.0 - np.hypot(xx, yy)) / 2.0, 0, 1)[:, :, None]
+    x, y = rng.uniform(20, CROP - 20), rng.uniform(20, CROP - 20)
+    vx, vy = rng.uniform(-8, 8, 2) if rng.random() < 0.6 else (0.0, 0.0)
+    for k in range(3):
+        u, w = int(round(x + (k - 1) * vx)), int(round(y + (k - 1) * vy))
+        if r <= u < CROP - r and r <= w < CROP - r:
+            part = v[w - r:w + r + 1, u - r:u + r + 1, 3 * k:3 * k + 3]
+            part += alpha * (ball - part)
+    return x, y
+
+
+def heat(cx, cy, gx, gy):
+    hx, hy = cx / 2 - 0.25, cy / 2 - 0.25
+    g = np.exp(-((gx - hx) ** 2 + (gy - hy) ** 2) / (2 * 1.3 ** 2))
+    g[int(np.clip(round(hy), 0, CROP // 2 - 1)), int(np.clip(round(hx), 0, CROP // 2 - 1))] = 1.0
+    return g.astype(np.float32)
+
+
 def batch(X, P, rng, n):
     xs = np.empty((n, CROP, CROP, 9), np.float32)
     ys = np.zeros((n, CROP // 2, CROP // 2), np.float32)
@@ -92,34 +119,42 @@ def batch(X, P, rng, n):
     gy, gx = np.mgrid[0:CROP // 2, 0:CROP // 2]
     for i in range(n):
         idx = rng.choice(has) if rng.random() < 0.65 else rng.integers(len(P))
-        scale = float(np.exp(rng.uniform(np.log(0.75), np.log(1.35))))      # zoom: the ball from about 4 to 10 pixels
-        size = int(round(CROP / scale))
+        scale = float(np.exp(rng.uniform(np.log(0.65), np.log(1.6))))       # zoom: the ball from about 3 to 12 pixels
         p = P[idx, 1]
+        angle = rng.uniform(-0.2, 0.2)
+        flip = rng.random() < 0.5
+        aspect = np.exp(rng.uniform(-0.12, 0.12))
+        A = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]) @ np.diag([(-1 if flip else 1) / (scale * aspect), aspect / scale])   # crop -> window
         if p[0] > -1e3 and rng.random() < 0.85:
-            x0 = int(np.clip(p[0] - rng.uniform(8, size - 8), 0, BIG - size))
-            y0 = int(np.clip(p[1] - rng.uniform(8, size - 8), 0, BIG - size))
+            target = rng.uniform(8, CROP - 8, 2)
+            centre = p - A @ (target - CROP / 2)
         else:
-            x0, y0 = int(rng.integers(0, BIG - size + 1)), int(rng.integers(0, BIG - size + 1))
-        w = X[idx, y0:y0 + size, x0:x0 + size]
-        ii = (np.arange(CROP) * size // CROP)
-        v = w[ii][:, ii].astype(np.float32) / 255.0
+            centre = rng.uniform(CROP / 2 / scale, BIG - CROP / 2 / scale, 2) if CROP / scale < BIG else np.array([BIG / 2, BIG / 2])
+        oy, ox = np.mgrid[0:CROP, 0:CROP] - CROP / 2
+        sx = np.clip(np.rint(A[0, 0] * ox + A[0, 1] * oy + centre[0]), 0, BIG - 1).astype(np.int32)
+        sy = np.clip(np.rint(A[1, 0] * ox + A[1, 1] * oy + centre[1]), 0, BIG - 1).astype(np.int32)
+        v = X[idx][sy, sx].astype(np.float32) / 255.0
+        balls = []
+        if p[0] > -1e3:
+            q = np.linalg.solve(A, p - centre) + CROP / 2
+            if 0 <= q[0] < CROP and 0 <= q[1] < CROP:
+                balls.append((q[0], q[1]))
+        if rng.random() < 0.35:
+            q = paste_balls(v, X, P, has, rng)
+            if q is not None:
+                balls.append(q)
         if rng.random() < 0.25:                                             # a still picture: the same frame three times
             v = np.concatenate([v[:, :, 3:6]] * 3, axis=2)
-        v = (v - v.mean()) * rng.uniform(0.75, 1.25) + v.mean() + rng.uniform(-0.12, 0.12)
-        v = v * np.tile(rng.uniform(0.9, 1.1, 3), 3).astype(np.float32)
-        flip = rng.random() < 0.5
-        if flip:
-            v = v[:, ::-1]
+        if rng.random() < 0.3:                                              # soft focus
+            v[1:-1, 1:-1] = (v[1:-1, 1:-1] * 2 + v[:-2, 1:-1] + v[2:, 1:-1] + v[1:-1, :-2] + v[1:-1, 2:]) / 6
+        v = (v - v.mean()) * rng.uniform(0.65, 1.35) + v.mean() + rng.uniform(-0.18, 0.18)
+        v = np.clip(v * np.tile(rng.uniform(0.82, 1.18, 3), 3).astype(np.float32), 0, 1)
+        v = v ** float(np.exp(rng.uniform(-0.25, 0.25)))
+        if rng.random() < 0.5:
+            v = v + rng.normal(0, rng.uniform(0.005, 0.03), v.shape)
         xs[i] = v - 0.5
-        if p[0] > -1e3:
-            cx, cy = (p[0] - x0) * CROP / size, (p[1] - y0) * CROP / size
-            if flip:
-                cx = CROP - 1 - cx
-            if 0 <= cx < CROP and 0 <= cy < CROP:
-                hx, hy = cx / 2 - 0.25, cy / 2 - 0.25
-                g = np.exp(-((gx - hx) ** 2 + (gy - hy) ** 2) / (2 * 1.3 ** 2))
-                g[int(np.clip(round(hy), 0, CROP // 2 - 1)), int(np.clip(round(hx), 0, CROP // 2 - 1))] = 1.0
-                ys[i] = g
+        for cx, cy in balls:
+            ys[i] = np.maximum(ys[i], heat(cx, cy, gx, gy))
     return xs.transpose(0, 3, 1, 2), ys
 
 
@@ -142,8 +177,8 @@ def train(minutes, resume=False):
         ln = -jnp.log(1 - pr) * pr ** 2 * (1 - y) ** 4 * (1 - pos)
         return (lp.sum() + ln.sum()) / jnp.maximum(pos.sum(), 1.0)
 
-    total = int(minutes * 60 * 5.5)
-    sched = optax.warmup_cosine_decay_schedule(1e-5, 2e-3, 300, max(total, 400), 1e-5)
+    total = int(minutes * 60 * float(os.environ.get("STEPS_PER_S", 4)))
+    sched = optax.warmup_cosine_decay_schedule(1e-5, 1e-3 if resume else 2e-3, 300, max(total, 400), 1e-5)
     opt = optax.chain(optax.clip_by_global_norm(5.0), optax.adamw(sched, weight_decay=0.02))
     state = opt.init(params)
 
