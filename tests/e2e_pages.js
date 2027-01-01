@@ -10,6 +10,11 @@ const root = 'file://' + path.resolve(__dirname, '..', 'app', 'static') + '/';
   const rows = await p.locator('#tbl tbody tr').count();
   const [download] = await Promise.all([p.waitForEvent('download'), p.click('#savepic')]);
   if (!download.suggestedFilename().endsWith('.png')) errs.push('no picture saved');
-  for (const page of ['video.html', 'live.html']) { await p.goto(root + page); await p.waitForTimeout(400); }
+  for (const page of ['video.html', 'live.html']) {
+    await p.goto(root + page); await p.waitForTimeout(400);
+    // an element marked hidden must not show, whatever display its class gives it
+    const shown = await p.evaluate(() => [...document.querySelectorAll('[hidden]')].filter(e => e.offsetParent !== null).map(e => e.id || e.tagName));
+    if (shown.length) errs.push(page + ' shows hidden elements: ' + shown);
+  }
   console.log(JSON.stringify({ rows, errs })); await b.close();
 })();
