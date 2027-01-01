@@ -185,6 +185,20 @@
     }
     return best || { ok: false, reason: 'no consistent pitch found' };
   }
-  const api = { detect, auto, content, proj };
+  /* Follow the camera from one video frame to the next: the previous mapping (pixels of the input) is shifted and zoomed over a small grid until the pitch template covers the new line pixels, then refined.
+     Anchored to the pitch itself, so errors do not add up along the clip. Returns ok:false when the lines no longer fit (a cut, a close-up): call auto() then. */
+  function track(prevToImage, rgba, w, h) {
+    const W = Math.min(960, w), H = Math.round(h * W / w), px = W === w ? rgba : resample(rgba, w, [0, 0, w, h], W, H), { field, line } = masks(px, W, H), near = dilate(line, W, H, 3), k = W / w;
+    const P = prevToImage.slice(); for (let i = 0; i < 6; i++) P[i] *= k;
+    const moved = (dx, dy, z) => { const ex = W / 2 * (1 - z) + dx, ey = H / 2 * (1 - z) + dy; return [z * P[0] + ex * P[6], z * P[1] + ex * P[7], z * P[2] + ex * P[8], z * P[3] + ey * P[6], z * P[4] + ey * P[7], z * P[5] + ey * P[8], P[6], P[7], P[8]]; };
+    let best = { dx: 0, dy: 0, z: 1, s: score(P, near, field, W, H, 10).total };
+    const scan = (c, rx, ry, st, zs, step) => { for (const z of zs) for (let dx = c.dx - rx; dx <= c.dx + rx; dx += st) for (let dy = c.dy - ry; dy <= c.dy + ry; dy += st) { const v = score(moved(dx, dy, z), near, field, W, H, step).total - 0.4 * Math.hypot(dx, dy); if (v > best.s) best = { dx, dy, z, s: v }; } };
+    scan({ dx: 0, dy: 0 }, 120, 36, 6, [0.95, 0.975, 1, 1.025, 1.05], 14);
+    scan(Object.assign({}, best), 6, 6, 2, [best.z - 0.012, best.z, best.z + 0.012], 8);
+    const R = refine(moved(best.dx, best.dy, best.z), line, dilate(line, W, H, 2), field, W, H), s = score(R, dilate(line, W, H, 2), field, W, H, 4), fraction = s.hit / Math.max(1, s.hit + s.miss);
+    const T = R.slice(); for (let i = 0; i < 6; i++) T[i] /= k;
+    return { ok: fraction >= 0.55 && s.hit >= 250 && plausible(R), toImage: T, toPitch: inv3(T), fraction, hit: s.hit };
+  }
+  const api = { detect, auto, track, content, proj };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSPitch = api;
 })(typeof window !== 'undefined' ? window : globalThis);

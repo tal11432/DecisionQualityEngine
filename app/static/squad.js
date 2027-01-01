@@ -53,7 +53,7 @@
     return best.c;
   }
 
-  async function analyze(img, run, calib, onStatus) {
+  async function analyze(img, run, calib, onStatus, fixedCentres) {
     const k = CFG.workWidth / img.w, sw = TW / k, sh = TH / k, out = { people: [] };
     const xs = [], ys = [], steps = (len, size) => { const n = Math.max(1, Math.ceil((len - size * 0.15) / (size * 0.85))), a = []; for (let i = 0; i < n; i++) a.push(n === 1 ? (len - size) / 2 : i * (len - size) / (n - 1)); return a; };
     xs.push(...steps(img.w, sw)); ys.push(...steps(img.h, sh));
@@ -66,7 +66,7 @@
       return true; });
     const players = people.map(p => { const b = p.box, wide = b[2] - b[0] > 1.2 * (b[3] - b[1]);
       return { box: b, score: p.score, down: wide, foot: wide ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, b[3]], color: shirt(img, b) }; });
-    const r = { players, centres: teams(players.map(p => p.color)) };
+    const r = { players, centres: fixedCentres || teams(players.map(p => p.color)) };     // in a video the first frame's kit colours are kept
     assignTeams(r, calib);
     return r;
   }

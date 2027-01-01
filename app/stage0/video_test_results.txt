@@ -1,0 +1,11 @@
+== SNGS-050
+a tapped player is still followed 2 s later: 57% (340 cases)
+camera samples 50; followed 50, lost 0, full re-detections 1; position error per sample: median 0.39 m, worst 1.02 m
+players present and tracked 439/490 (90%); identity changes 82 over 20 players and 25 detection samples; keeper labelled 24/24; team pairs right 75% (single detections 82%); centres [[27,2,34],[43,-4,-6]]
+median time: camera step 80 ms (native runtime); player detection about 700 ms per sample (cached here)
+== SNGS-116
+(held out)
+a tapped player is still followed 2 s later: 50% (317 cases)
+camera samples 50; followed 50, lost 0, full re-detections 1; position error per sample: median 0.55 m, worst 1.45 m
+players present and tracked 407/431 (94%); identity changes 114 over 18 players and 25 detection samples; keeper labelled 0/24; team pairs right 67% (single detections 67%); centres [[30,26,14],[53,1,-2]]
+median time: camera step 81 ms (native runtime); player detection about 700 ms per sample (cached here)

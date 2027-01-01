@@ -30,3 +30,9 @@ With a screenshot loaded, each click is refined by a person detector (YOLOX-S, A
 * `examples/`: calibration examples on a broadcast screenshot: **do not publish** (the image belongs to the broadcaster).
 
 Read the limits in `reports/decision_score_v1.md`: the score is validated in the attacking third only; carries, lofted/through balls, crosses and dribbles are not options; no expert validation. Models trained on StatsBomb open data (attribution required).
+
+## Video (roadmap stage 3, experimental): `static/video.html`
+
+Upload a clip (one continuous camera shot, attack toward the visible goal, up to 30 s). The page follows the camera on the pitch lines (every 0.2 s), detects players (every 0.4 s) and links them into tracks. The ball is not detected: tap the carrier, and tap again whenever the ball changes player or the tracking loses him. Playback draws the best option (and the best pass into space); pausing shows the table; a button hides or shows the best option.
+
+Measured on two 10 s annotated clips (SoccerNet Game State, `stage0/video_test_results.txt`): camera followed on all samples, median player position error 0.39 m / 0.55 m (held out); a tapped player was still followed 2 s later in 57% / 50% of cases; keeper labelled 24/24 / 0/24. In headless Chromium, 4 s of video took about 78 s to analyse.

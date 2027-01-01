@@ -1,0 +1,96 @@
+/* The video page: sample the clip, follow the camera and the players, then play it back with the best option drawn. */
+(function () {
+  const $ = id => document.getElementById(id), vid = $('vid'), cv = $('cv'), ctx = cv.getContext('2d'), STEP = 0.2, DETECT_EVERY = 2;
+  let A = null, keys = [], tool = 'carrier', show = true, picked = new Set(), memo = new Map(), busy = false;
+  const stat = t => { $('stat').textContent = t; };
+  const seek = t => new Promise(res => { if (Math.abs(vid.currentTime - t) < 1e-3 && vid.readyState >= 2) return res(); vid.addEventListener('seeked', () => res(), { once: true }); vid.currentTime = t; });
+  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; keys = []; memo.clear(); vid.src = URL.createObjectURL(f); vid.onloadeddata = () => { cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
+
+  async function analyse() {
+    const from = Math.max(0, Math.min(+$('from').value, vid.duration - 0.5)), len = Math.max(1, Math.min(30, +$('len').value || 10)), to = Math.min(vid.duration - 0.05, from + len);
+    busy = true; $('go').disabled = true; vid.pause(); const bar = $('prog'); bar.hidden = false; A = null; keys = []; memo.clear(); picked.clear();
+    try {
+      stat('טוען את מודל הזיהוי...'); const sess = await DSDetect.load(stat), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
+      const W = Math.min(1920, vid.videoWidth), H = Math.round(vid.videoHeight * W / vid.videoWidth), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
+      const cams = [], state = { tracks: [] }, n = Math.floor((to - from) / STEP) + 1, began = Date.now(); let prev = null;
+      for (let i = 0; i < n; i++) {
+        const t = from + i * STEP; await seek(t); g.drawImage(vid, 0, 0, W, H); const px = g.getImageData(0, 0, W, H).data;
+        let cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = a.ok && (a.confident || !prev) ? a : null; }
+        const T = cam && cam.toPitch; prev = cam ? cam.toImage : prev; cams.push({ t, toImage: cam ? cam.toImage : null, toPitch: T || null });
+        if (cam && i % DETECT_EVERY === 0) {
+          const r = await DSSquad.analyze({ data: px, w: W, h: H }, run, { toPitch: T, confident: true }, null);
+          const toM = p => { const q = DSPitch.proj(T, p[0], p[1]); return [q[0], q[1]]; };
+          DSVideo.link(state, t, r.players.map(p => ({ p: toM(p.foot), f: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color })), p => DSPitch.proj(cam.toImage, p[0], p[1]));
+        }
+        bar.value = (i + 1) / n; const left = (Date.now() - began) / (i + 1) * (n - i - 1) / 1000; stat(`מנתח ${i + 1}/${n}... נותרו בערך ${Math.ceil(left)} שניות`); await new Promise(r => setTimeout(r, 0));
+      }
+      if (!cams.some(c => c.toImage)) throw new Error('קווי המגרש לא זוהו באף פריים בקטע');
+      DSVideo.finalize(state, DSSquad); A = { from, to, cams, state, k: cv.width / W };
+      const lost = cams.filter(c => !c.toImage).length; $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
+      stat(`הניתוח הסתיים. הקישו על מחזיק הכדור.${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
+    } catch (e) { stat('הניתוח נכשל: ' + String(e && e.message || e).slice(0, 160)); }
+    busy = false; bar.hidden = true; $('go').disabled = false; draw();
+  }
+  $('go').onclick = analyse;
+
+  // image point (canvas pixels) of a pitch position at time t
+  const at = (t, p) => { const q = DSVideo.imagePoint(A.cams, t, p, DSPitch.proj); return q && [q[0] * A.k, q[1] * A.k]; };
+  const metres = sb => [sb[0] * 105 / 120, sb[1] * 68 / 80];
+  // the decision at time t (computed once per sample time and correction state)
+  function decide(t) {
+    const s = Math.round((t - A.from) / STEP) * STEP + A.from, k = s.toFixed(2);
+    if (!memo.has(k)) { const scene = DSVideo.sceneAt(A.state, keys, s); let out = null;
+      if (scene && (scene.opponents.length || scene.keeper)) { try { const res = DS.scoreSituation(Object.assign({ threshold: 26 }, scene)); let space = null; if (scene.teammates.length) space = DS.spaceSearch(scene, 1)[0] || null; out = { scene, res, space }; } catch (e) { out = { error: e.message }; } }
+      memo.set(k, out); }
+    return memo.get(k);
+  }
+  const key = o => o.kind + ':' + Math.round(o.target[0] / 4) + ',' + Math.round(o.target[1] / 4);
+  function arrow(a, b, col, dash, label) {
+    const u = cv.width / 900; ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3 * u; if (dash) ctx.setLineDash([9 * u, 7 * u]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
+    const g = Math.atan2(b[1] - a[1], b[0] - a[0]), h = 13 * u; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - h * Math.cos(g - 0.4), b[1] - h * Math.sin(g - 0.4)); ctx.lineTo(b[0] - h * Math.cos(g + 0.4), b[1] - h * Math.sin(g + 0.4)); ctx.fill();
+    ctx.font = `bold ${15 * u}px system-ui`; ctx.textAlign = 'center'; const w = ctx.measureText(label).width + 10 * u, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(mx - w / 2, my - 11 * u, w, 22 * u); ctx.fillStyle = '#fff'; ctx.fillText(label, mx, my + 5 * u); ctx.restore();
+  }
+  function draw() {
+    if (!vid.videoWidth) return; ctx.drawImage(vid, 0, 0, cv.width, cv.height); const t = vid.currentTime; $('clock').textContent = t.toFixed(1) + ' ש\''; if (!A) return;
+    $('scrub').value = t; const u = cv.width / 900, paused = vid.paused, carrier = DSVideo.carrierAt(keys, t);
+    for (const tr of A.state.tracks) { const p = DSVideo.positionAt(tr, t); if (!p || tr.fixed === 'out') continue; const q = at(t, p); if (!q) continue; const team = DSVideo.teamAt(tr, t), me = carrier !== null && A.state.tracks[carrier], mine = me ? DSVideo.teamAt(me, t) : null;
+      const col = tr.id === carrier ? '#e8b400' : tr.gk ? '#7b2d8b' : team === null ? '#bbbbbb' : mine === null ? (team === 0 ? '#4fe3ff' : '#ff7bd5') : team === mine ? '#2457b3' : '#c0392b';
+      if (paused || tr.id === carrier) { ctx.strokeStyle = col; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.ellipse(q[0], q[1], 12 * u, 6 * u, 0, 0, 7); ctx.stroke(); } }
+    const d = decide(t);
+    if (d && d.res) { const from = at(t, metres(d.scene.carrier));
+      d.res.options.forEach((o, i) => { if (!((show && i === 0) || (paused && picked.has(key(o))))) return; const to = at(t, metres(o.target)); if (from && to) arrow(from, to, o.score >= 60 ? '#1d9a5b' : o.score >= 40 ? '#7aa84a' : '#d1a21c', false, (o.kind === 'shot' ? 'בעיטה ' : '') + o.score); });
+      const s = d.space, best = d.res.options[0]; if (show && s && (!best || s.score > best.score)) { const to = at(t, metres(s.target)); if (from && to) arrow(from, to, '#4fe3ff', true, 'לשטח ' + s.score); } }
+    if (paused) table(d);
+  }
+  let shown = null;
+  function table(d) {
+    const sig = d === shown ? null : d; if (sig === null && d === shown) return; shown = d; const v = $('verdict'), sp = $('space'), tb = $('tbl'), body = tb.querySelector('tbody'); body.innerHTML = ''; sp.textContent = '';
+    if (!d) { v.textContent = DSVideo.carrierAt(keys, vid.currentTime) === null ? 'אין מחזיק כדור ברגע הזה. עצרו והקישו עליו.' : 'המעקב אחרי מחזיק הכדור אבד כאן. הקישו עליו שוב.'; tb.hidden = true; return; }
+    if (d.error) { v.textContent = 'לא ניתן לחשב כאן: ' + d.error; tb.hidden = true; return; }
+    v.textContent = d.res.options.length ? `${d.res.options.length} אפשרויות מעל הסף 26. לחצו על שורה כדי לצייר אותה.` : 'אין אפשרות מעל הסף 26.'; tb.hidden = !d.res.options.length;
+    d.res.options.forEach((o, i) => { const tr = document.createElement('tr'); tr.className = picked.has(key(o)) ? 'sel' : ''; tr.innerHTML = `<td>${i + 1}</td><td>${o.kind === 'shot' ? 'בעיטה' : 'מסירה ' + o.dist_m.toFixed(0) + " מ'"}</td><td><span class="sc">${o.score}</span></td><td>${o.q.toFixed(3)}</td>`;
+      tr.onclick = () => { const k = key(o); picked.has(k) ? picked.delete(k) : picked.add(k); tr.classList.toggle('sel'); draw(); }; body.appendChild(tr); });
+    if (d.space) sp.textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}, סיכוי לקבל ${Math.round(d.space.p * 100)}%`;
+  }
+  function loop() { if (!vid.paused) { if (A && vid.currentTime >= A.to) vid.pause(); draw(); requestAnimationFrame(loop); } }
+  vid.addEventListener('play', () => { $('play').textContent = '⏸ עצור'; loop(); }); vid.addEventListener('pause', () => { $('play').textContent = '▶ נגן'; shown = null; draw(); }); vid.addEventListener('seeked', () => { if (!busy) draw(); });
+  $('play').onclick = () => { if (!A) return; if (vid.paused) { if (vid.currentTime >= A.to - 0.1 || vid.currentTime < A.from) vid.currentTime = A.from; vid.play(); } else vid.pause(); };
+  const step = d => { if (!A) return; vid.pause(); vid.currentTime = Math.max(A.from, Math.min(A.to, vid.currentTime + d)); };
+  $('back').onclick = () => step(-0.4); $('fwd').onclick = () => step(0.4); $('scrub').oninput = e => { vid.pause(); vid.currentTime = +e.target.value; };
+  $('toggle').onclick = () => { show = !show; $('toggle').textContent = show ? 'הסתר את האפשרות הטובה' : 'הצג את האפשרות הטובה'; draw(); };
+  document.addEventListener('keydown', e => { if (e.key === ' ' && A) { e.preventDefault(); $('play').click(); } });
+  $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; tool = b.dataset.t; document.querySelectorAll('.tool').forEach(x => x.classList.toggle('on', x === b)); });
+  const changed = () => { memo.clear(); shown = null; draw(); };
+  $('nobody').onclick = () => { if (!A) return; keys = DSVideo.setCarrier(keys, vid.currentTime, null); changed(); };
+  cv.addEventListener('pointerdown', e => {
+    if (!A || busy) return; if (!vid.paused) { vid.pause(); return; }
+    const r = cv.getBoundingClientRect(), c = [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height], t = vid.currentTime, reach = 45 * cv.width / 900; let best = null, bd = reach;
+    for (const tr of A.state.tracks) { const p = DSVideo.positionAt(tr, t); const q = p && at(t, p); if (!q) continue; const d = Math.hypot(c[0] - q[0], (c[1] - (q[1] - reach * 0.4)) * 0.8); if (d < bd) { bd = d; best = tr; } }
+    if (!best) { stat('לא זוהה כאן שחקן.'); return; }
+    if (tool === 'carrier') { if (DSVideo.teamAt(best, t) === null && A.state.centres) { const col = best.samples.map(s => s.color).filter(Boolean).pop(); if (col) best.fixed = DSSquad.nearer(col, A.state.centres); } keys = DSVideo.setCarrier(keys, keys.length ? t : A.from, best.id); stat('מחזיק הכדור נקבע. נגנו, ובכל מסירה הקישו על המקבל.'); }
+    else if (tool === 'gk') { A.state.tracks.forEach(x => { if (x.gk) x.gk = false; }); best.gk = true; delete best.fixed; }
+    else if (tool === 'out') { best.fixed = 'out'; best.gk = false; }
+    else { const id = DSVideo.carrierAt(keys, t), me = id !== null ? A.state.tracks[id] : null; if (!me) { stat('קבעו קודם את מחזיק הכדור.'); return; } const mine = DSVideo.teamAt(me, t); best.gk = false; best.fixed = tool === 'mate' ? mine : 1 - mine; }
+    changed(); });
+  window.DSVideoPage = { state: () => A, keys: () => keys, decide: t => decide(t) };
+})();
