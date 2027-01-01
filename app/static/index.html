@@ -231,6 +231,7 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     let cal=null;if(imode()){const sx=105/120,sy=68/80;cal={confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}}
     const r=await DSSquad.analyze({data:g.getImageData(0,0,w,hh).data,w,h:hh},run,cal,stat);if(mine!==img)return;
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
+    if(r.doubt){document.getElementById('setup').open=true;document.getElementById('calmsg').textContent='⚠ המגרש כנראה לא זוהה נכון: לפי הקווים רבים מהשחקנים עומדים מחוץ למגרש. גררו את הריבועים הכתומים או לחצו "כיול ידני".';}
     stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור עצמו לא מזוהה).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;draw()}
   catch(e){stat('הזיהוי האוטומטי אינו זמין כאן (נדרש חיבור לאינטרנט; בתוך הקישור הפרטי של claude.ai הורדת המודל חסומה). סמנו ידנית. פרטי התקלה: '+String(e&&e.message||e).slice(0,120))}}
 // fill all marks from the detection, with `team` as the attacking side
