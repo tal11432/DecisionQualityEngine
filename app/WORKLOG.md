@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Filming a TV (phone camera): calibration right on 4/16 simulated photos; new screen straightening (4 taps) on all three pages gives 10/16 (stage0/tv_test_results.txt).
 - Licensing checked (reports/licensing_notes.md): the StatsBomb open-data agreement forbids commercial exploitation of the data or analysis derived from it. TELL THE USER.
 - Video page: ball tracking reads frames by playing instead of seeking (48 -> 28 s for a 6 s clip through the server, same accuracy). A tip to use python app/server.py when opened from a file (analysis 120 -> 60 s).
 - Ball carrier from one tap, measured on 13 clips: right 43 of 56 moments, wrong 3, none 10 (stage0/eval_carrier.js).

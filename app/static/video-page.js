@@ -14,14 +14,26 @@
   /* The next frames of a clip are far cheaper to reach by playing to them than by seeking (a seek decodes again from the last key frame): play until the wanted time, pause,
      and copy the picture at once. Falls back to seeking when the browser cannot, when the jump is long, or when no frame arrives (a hidden tab). */
   function frameAt(t, g, w, h) {
-    const take = () => g.drawImage(vid, 0, 0, w, h), jump = () => seek(t).then(take), ahead = t - vid.currentTime;
+    const take = () => scr.draw(g, vid, w, h), jump = () => seek(t).then(take), ahead = t - vid.currentTime;
     if (!vid.requestVideoFrameCallback || ahead <= 0.001 || ahead > 0.5 || vid.ended) return jump();
     return new Promise(res => { let done = false; const finish = p => { if (!done) { done = true; clearTimeout(timer); vid.pause(); res(p); } };
       const timer = setTimeout(() => finish(jump()), 1500);
       const frame = (now, m) => { if (done) return; if (m.mediaTime >= t - 0.021) { take(); finish(); } else vid.requestVideoFrameCallback(frame); };
       vid.requestVideoFrameCallback(frame); vid.play().catch(() => finish(jump())); });
   }
-  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; ball = []; memo.clear(); vid.onerror = () => { $('go').disabled = true; stat('הדפדפן לא מצליח לפתוח את הקובץ. ייתכן שהקידוד לא נתמך (למשל HEVC מאייפון): המירו ל-MP4 בקידוד H.264.'); }; vid.src = URL.createObjectURL(f); vid.onloadeddata = async () => { if (!isFinite(vid.duration)) { await seek(1e7); } cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
+  /* a recording of a television: its four corners are marked once and every frame is straightened before it is looked at (screen.js) */
+  const scr = DSScreen.create(); let picking = null;
+  const tvLabel = () => { $('tv').textContent = scr.on ? 'בטל יישור מסך' : 'מצולם מטלוויזיה? יישרו את המסך'; };
+  function sizeCanvas() { const [w, h] = scr.on ? scr.size() : [vid.videoWidth, vid.videoHeight]; cv.width = Math.min(1280, w); cv.height = Math.round(h * cv.width / w); }
+  function forget() { A = null; ball = []; memo.clear(); picked.clear(); sizeCanvas(); tvLabel(); $('play').disabled = true; $('scrub').disabled = true; $('tbl').hidden = true; $('verdict').textContent = ''; $('space').textContent = ''; draw(); }
+  $('tv').onclick = () => {
+    if (busy || !vid.videoWidth) return; vid.pause();
+    if (picking) { picking(); picking = null; stat(''); tvLabel(); return draw(); }
+    if (scr.on) { scr.set(null); forget(); return stat('לחצו "נתח".'); }
+    A = null; sizeCanvas(); draw(); $('tv').textContent = 'בטל';
+    picking = DSScreen.pick(cv, stat, pts => { picking = null; const ok = scr.set(pts.map(p => [p[0] * vid.videoWidth / cv.width, p[1] * vid.videoHeight / cv.height])); forget(); stat(ok ? 'המסך יושר. לחצו "נתח".' : 'אלה לא נראות כמו 4 פינות של מסך. נסו שוב.'); });
+  };
+  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; if (picking) { picking(); picking = null; } scr.set(null); tvLabel(); $('tv').hidden = false; A = null; ball = []; memo.clear(); vid.onerror = () => { $('go').disabled = true; stat('הדפדפן לא מצליח לפתוח את הקובץ. ייתכן שהקידוד לא נתמך (למשל HEVC מאייפון): המירו ל-MP4 בקידוד H.264.'); }; vid.src = URL.createObjectURL(f); vid.onloadeddata = async () => { if (!isFinite(vid.duration)) { await seek(1e7); } cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
 
   const shotOf = (shots, t) => { let s = shots[0]; for (const x of shots) if (x.from <= t + 1e-6) s = x; return s; };
   async function analyse() {
@@ -29,11 +41,11 @@
     busy = true; $('go').disabled = true; vid.pause(); const bar = $('prog'); bar.hidden = false; A = null; ball = []; memo.clear(); picked.clear();
     try {
       stat('טוען את מודל הזיהוי...'); const sess = await DSDetect.load(stat), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
-      const W = Math.min(1920, vid.videoWidth), H = Math.round(vid.videoHeight * W / vid.videoWidth), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
+      const [sw, sh] = scr.on ? scr.size() : [vid.videoWidth, vid.videoHeight], W = Math.min(1920, sw), H = Math.round(sh * W / sw), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
       const cams = [], shots = [], match = DSVideo.newMatch(), n = Math.floor((to - from) / STEP) + 1, began = Date.now(); let prev = null, prevToPitch = null, small = null, guess = [0, 0], shot = null;
       const newShot = t => { prev = null; shot = { from: t, state: { tracks: [] }, keys: [] }; shots.push(shot); };
       for (let i = 0; i < n; i++) {
-        const t = from + i * STEP; await seek(t); g.drawImage(vid, 0, 0, W, H); const px = g.getImageData(0, 0, W, H).data, img = { data: px, w: W, h: H };
+        const t = from + i * STEP; await seek(t); scr.draw(g, vid, W, H); const px = g.getImageData(0, 0, W, H).data, img = { data: px, w: W, h: H };
         const s = DSBall.small(img, 8); let cut = false; if (small) { guess = DSBall.cameraShift(small, s, guess); cut = DSBall.change(small, s, guess) > DSLive.CFG.cut; } small = s;
         if (cut || !shot) { newShot(t); guess = [0, 0]; }
         let cam = null; if (!DSVideo.notPlay(img)) { cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = a.ok && a.confident ? a : null;     // an unsure fit gives confident-looking nonsense: better none
@@ -101,7 +113,7 @@
     ctx.font = `bold ${15 * u}px system-ui`; ctx.textAlign = 'center'; const w = ctx.measureText(label).width + 10 * u, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(mx - w / 2, my - 11 * u, w, 22 * u); ctx.fillStyle = '#fff'; ctx.fillText(label, mx, my + 5 * u); ctx.restore();
   }
   function draw() {
-    if (!vid.videoWidth) return; ctx.drawImage(vid, 0, 0, cv.width, cv.height); const t = vid.currentTime; $('clock').textContent = t.toFixed(1) + ' ש\''; if (!A) return;
+    if (!vid.videoWidth) return; scr.draw(ctx, vid, cv.width, cv.height); const t = vid.currentTime; $('clock').textContent = t.toFixed(1) + ' ש\''; if (!A) return;
     $('scrub').value = t; const u = cv.width / 900, paused = vid.paused, shot = shotAt(t), carrier = DSVideo.carrierAt(shot.keys, t);
     for (const tr of camAt(t).toImage ? shot.state.tracks : []) { const p = DSVideo.positionAt(tr, t); if (!p || tr.fixed === 'out') continue; const q = at(t, p); if (!q) continue; const team = DSVideo.teamAt(tr, t), me = carrier !== null && shot.state.tracks[carrier], mine = me ? DSVideo.teamAt(me, t) : null;
       const col = tr.id === carrier ? '#e8b400' : tr.gk ? '#7b2d8b' : team === null ? '#bbbbbb' : mine === null ? (team === 0 ? '#4fe3ff' : '#ff7bd5') : team === mine ? '#2457b3' : '#c0392b';

@@ -3,12 +3,13 @@
 (function () {
   const $ = id => document.getElementById(id), vid = $('vid'), cv = $('cv'), ctx = cv.getContext('2d');
   const KEEP = 10, FAST = 80, W_MAX = 1280;
-  let S = null, E = null, show = true, tool = 'ball', picked = new Set();
+  let S = null, E = null, show = true, tool = 'ball', picked = new Set(), picking = null;
+  const scr = DSScreen.create();
   window.DS_LIVE = () => ({ S, E });
   DSDetect.config.preferGpu = !window.DS_NOGPU; DSDetect.config.worker = true; DSSquad.CFG.workWidth = 900;     // fewer tiles than for a still picture: speed matters here
   const stat = t => { $('stat').textContent = t; };
   const off = document.createElement('canvas'), g = off.getContext('2d', { willReadFrequently: true });
-  const grab = () => { g.drawImage(vid, 0, 0, off.width, off.height); return { data: g.getImageData(0, 0, off.width, off.height).data, w: off.width, h: off.height }; };
+  const grab = () => { scr.draw(g, vid, off.width, off.height); return { data: g.getImageData(0, 0, off.width, off.height).data, w: off.width, h: off.height }; };
   const now = () => performance.now() / 1000;
 
   const BAD_FILE = 'הדפדפן לא מצליח לנגן את המקור. אם זה קובץ, ייתכן שהקידוד לא נתמך (למשל HEVC): המירו ל-MP4 בקידוד H.264.';
@@ -21,8 +22,8 @@
     if (stream) vid.srcObject = stream; else { vid.src = URL.createObjectURL(file); vid.loop = !!window.DS_LOOP; }
     try { await vid.play(); if (!vid.videoWidth) await new Promise((r, j) => { vid.addEventListener('loadedmetadata', r, { once: true }); vid.addEventListener('error', j, { once: true }); }); }
     catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); stat(BAD_FILE); return; }
-    off.width = Math.min(W_MAX, vid.videoWidth); off.height = Math.round(vid.videoHeight * off.width / vid.videoWidth); cv.width = off.width; cv.height = off.height;
-    S = { on: true, stream, t0: now(), chunks: [], rec: null, img: null, frames: 0 }; E = DSLive.create((d, h, w) => S.run(d, h, w)); E.direction = dirMode;
+    if (picking) { picking(); picking = null; } if (kind !== 'camera') scr.set(null); $('tv').hidden = kind === 'screen'; tvLabel(); resize();
+    S = { on: true, kind, stream, t0: now(), chunks: [], rec: null, img: null, frames: 0 }; E = DSLive.create((d, h, w) => S.run(d, h, w)); E.direction = dirMode;
     $('stop').disabled = false; $('after').hidden = true; picked.clear(); table(null);
     if (stream && window.MediaRecorder) { const s = S; s.rec = new MediaRecorder(stream); s.rec.ondataavailable = e => { if (e.data.size) s.chunks.push(e.data); }; s.rec.onstop = () => save(s); s.rec.start(1000); }
     if (stream) stream.getVideoTracks()[0].addEventListener('ended', stop); else vid.onended = stop;
@@ -36,9 +37,21 @@
   }
 
 
+  // ---- a television filmed by the camera: its four corners are marked once, then the straightened screen is what everything sees (screen.js)
+  function resize() { if (scr.on) [off.width, off.height] = scr.size().map(v => Math.min(v, Math.round(v * W_MAX / scr.size()[0]))); else { off.width = Math.min(W_MAX, vid.videoWidth); off.height = Math.round(vid.videoHeight * off.width / vid.videoWidth); } cv.width = off.width; cv.height = off.height; }
+  function tvLabel() { $('tv').textContent = scr.on ? 'בטל יישור מסך' : 'מצלמים טלוויזיה? יישרו את המסך'; }
+  function restart() { resize(); E = DSLive.create((d, h, w) => S.run(d, h, w)); E.direction = dirMode; S.img = null; picked.clear(); table(null); tvLabel(); }
+  function screenButton() {
+    if (!S || !S.on) return;
+    if (picking) { picking(); picking = null; S.hold = false; stat(''); tvLabel(); return; }
+    if (scr.on) { scr.set(null); restart(); return; }
+    S.hold = true; const W = cv.width; ctx.drawImage(vid, 0, 0, cv.width, cv.height); $('tv').textContent = 'בטל';
+    picking = DSScreen.pick(cv, stat, pts => { picking = null; const ok = scr.set(pts.map(p => [p[0] * vid.videoWidth / W, p[1] * vid.videoHeight / cv.height])); restart(); S.hold = false; stat(ok ? 'המסך יושר. הקישו על הכדור.' : 'אלה לא נראות כמו 4 פינות של מסך. נסו שוב.'); });
+  }
+
   // ---- fast loop: every frame that can be afforded
   function fast(s) {
-    if (!s.on || s !== S) return; const began = now(); s.img = grab(); s.frames++;
+    if (!s.on || s !== S) return; const began = now(); if (s.hold) return setTimeout(() => fast(s), 200); s.img = grab(); s.frames++;
     if (E.step(s.img, began - s.t0).cut) { picked.clear(); table(null); stat('חיתוך מצלמה: הסימונים אופסו. הקישו שוב על הכדור.'); }
     draw(s); setTimeout(() => fast(s), Math.max(10, FAST - (now() - began) * 1000));
   }
@@ -49,7 +62,7 @@
     try { stat('טוען את מודל הזיהוי...'); sess = await DSDetect.load(stat); } catch (e) { stat('טעינת המודל נכשלה: ' + DSDetect.why(e)); return; }
     s.run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
     while (s.on && s === S) {
-      if (!s.img) { await new Promise(r => setTimeout(r, 100)); continue; }
+      if (!s.img || s.hold) { await new Promise(r => setTimeout(r, 100)); continue; }
       const began = now();
       try { await E.analyse(); if (!s.on || s !== S) return; E.cycle = now() - began; table(E.result); stat(`${SAY[E.status] || ''} · מחזור ניתוח ${E.cycle.toFixed(1)} שניות (${DSDetect.config.backend})`); }
       catch (e) { stat('שגיאה בניתוח: ' + String(e && e.message || e).slice(0, 140)); await new Promise(r => setTimeout(r, 1000)); }
@@ -83,6 +96,7 @@
   let dirMode = 'auto'; const DIRS = { auto: 'כיוון התקפה: אוטומטי', seen: 'כיוון: לשער שבתמונה', unseen: 'כיוון: לשער שמחוץ לתמונה' };
   $('dir').onclick = () => { dirMode = dirMode === 'auto' ? 'seen' : dirMode === 'seen' ? 'unseen' : 'auto'; $('dir').textContent = DIRS[dirMode]; if (E) E.direction = dirMode; };
   $('quality').onchange = e => { DSSquad.CFG.workWidth = +e.target.value; };
+  $('tv').onclick = screenButton;
   $('newmatch').onclick = () => { if (E) E.newMatch(); };
   $('toggle').onclick = () => { show = !show; $('toggle').textContent = show ? 'הסתר את האפשרות הטובה' : 'הצג את האפשרות הטובה'; };
   $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; tool = b.dataset.t; document.querySelectorAll('.tool').forEach(x => x.classList.toggle('on', x === b)); });

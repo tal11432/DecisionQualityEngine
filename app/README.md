@@ -45,6 +45,9 @@ Sources: camera, a shared window or browser tab, or a video file played as if li
 
 Measured (`stage0/live_test_results.txt` and headless Chromium with 4 cores, no real GPU): cuts detected in the test sequences; one analysis took about 1.1-1.3 s when the machine had settled, up to several seconds for the first one of a shot; a small far player was missed by the live detector. Not tried: a real phone, a real TV screen, a real broadcast stream. `python app/server.py` sends the headers that let the detector use several cores; opened as a file it uses one and is much slower.
 
+## Filming a television
+A phone filming a TV sees the match small and tilted in a room, and calibration is then often wrong (right on 4 of 16 simulated photos). A button on all three pages takes four taps on the screen corners and straightens every picture before anything looks at it (`static/screen.js`; 10 of 16 right, against 11 of 16 on the broadcast frames themselves; `stage0/tv_test_results.txt`). Only simulated photos were tried.
+
 ## Broadcast footage (roadmap stage 5, experimental)
 
 Video and live modes cut the footage into camera shots (players, the ball and the carrier belong to one shot), show nothing on crowd, advertisement, close-up and black pictures, and keep the two kit colours for the whole match. Which goal the carrier's team attacks is worked out from where the two teams stand in wide views of one half. It needs a clear majority, and until there is one the goal in view is assumed (the page says so). A button forces either direction; "half / new match" forgets what was learned.

@@ -1,0 +1,7 @@
+Simulated phone photo of a television (screen at about 2/3 of the picture, tilted, dark bezel, room around, blur, noise), 16 broadcast frames from 8+ clips, 2027-01-01.
+Pitch calibration, a frame is right when the median player position error is at most 2 m:
+  the broadcast frame itself            right 11, confident but wrong 1
+  the same at 1280x720 / 854x480        right 11 / 13, confident but wrong 1 / 0
+  photo of a television                 right 4,  confident but wrong 4
+  photo, screen straightened from 4 taps (each off by up to 6 px)   right 10, confident but wrong 2
+Not tried: a real photograph of a real screen (reflections, moire, rolling shutter).

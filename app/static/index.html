@@ -50,6 +50,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <section class="card">
   <div class="bar">
     <label class="filebtn">📷 בחרו צילום מסך<input type="file" id="file" accept="image/*"></label>
+    <button class="s" id="tv" hidden>צילום של טלוויזיה? יישרו את המסך</button>
     <label>השער שתוקפים בתמונה:
       <select id="side"><option value="right" selected>בצד ימין</option><option value="left">בצד שמאל</option></select></label>
   </div>
@@ -100,7 +101,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <script src="models.js"></script>
 <script src="engine.js"></script>
 <script src="detect.js"></script>
-<script src="pitch.js"></script>
+<script src="screen.js"></script><script src="pitch.js"></script>
 <script src="squad.js"></script>
 <script>
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
@@ -219,7 +220,13 @@ cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointe
 document.getElementById('zin').onclick=()=>zoomAt([W/2,H/2],V.z*1.5);document.getElementById('zout').onclick=()=>zoomAt([W/2,H/2],V.z/1.5);document.getElementById('zfit').onclick=()=>{V.z=1;V.x=V.y=0;draw()};
 document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));if(tool!=='target')autoSpace()});
 document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;squad=null;stat('');res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
-document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()};im.src=u};
+// a photo of a television: after the four corners are tapped the straightened screen replaces the picture (screen.js)
+let picking=null;const tvBtn=document.getElementById('tv'),tvText=tvBtn.textContent,calmsg=t=>{document.getElementById('calmsg').textContent=t};
+tvBtn.onclick=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText;calmsg('');return draw()}if(!img)return;V.z=1;V.x=V.y=0;draw();tvBtn.textContent='בטל';
+  picking=DSScreen.pick(cv,calmsg,pts=>{picking=null;tvBtn.textContent=tvText;const q=pts.map(imgFromCanvas),order=DSScreen.order(q);if(!order){calmsg('אלה לא נראות כמו 4 פינות של מסך. נסו שוב.');return draw()}
+    const [w,h]=DSScreen.outSize(order),c=document.createElement('canvas');c.width=w;c.height=h;const scr=DSScreen.create();scr.set(order);scr.draw(c.getContext('2d'),img,w,h);tvBtn.hidden=true;load(c)})};
+document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText}tvBtn.hidden=false;load(im)};im.src=u};
+function load(im){img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- all players at once (squad.js): detected positions are kept in image pixels until the user taps the carrier
 let squad=null,calSure=false,centreView=false;
