@@ -1,0 +1,13 @@
+Rules for the team defending the goal in view (stage0/eval_direction.py and the keeper variant), one frame per second, 30 sequences per split:
+valid
+  3 nearest, all                         frames 82% of 488   sequences 25/28
+  keeper team via 3 nearest to keeper    frames 91% of 398   sequences 26/28
+  3 nearest, central 40 m                frames 87% of 452   sequences 24/27
+  mean, central 40 m                     frames 81% of 452   sequences 23/27
+  3 nearest, central 30 m                frames 85% of 424   sequences 24/25
+test
+  3 nearest, all                         frames 73% of 388   sequences 22/26
+  3 nearest, central 40 m                frames 75% of 372   sequences 23/26
+  3 nearest, central 30 m                frames 76% of 344   sequences 20/24
+  mean, central 40 m                     frames 66% of 372   sequences 21/26
+  keeper team via 3 nearest to keeper    frames 79% of 335   sequences 20/23

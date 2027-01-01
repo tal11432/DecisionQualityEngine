@@ -31,13 +31,13 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 </style>
 </head>
 <body>
-<header><h1>Decision Score: זמן אמת (ניסיוני)</h1><p>ההמלצה מתעדכנת בקצב שהמחשב מספיק לנתח. התקפה אחת לשער שרואים. שום דבר לא נשלח. <a href="index.html">תמונה</a> · <a href="video.html">וידאו</a></p></header>
+<header><h1>Decision Score: זמן אמת (ניסיוני)</h1><p>ההמלצה מתעדכנת בקצב שהמחשב מספיק לנתח. שום דבר לא נשלח. <a href="index.html">תמונה</a> · <a href="video.html">וידאו</a></p></header>
 <main>
 <section class="card">
   <div class="bar"><button class="p" id="cam">מצלמה</button><button class="p" id="screen">חלון או לשונית (שידור)</button><label>או קובץ, כאילו הוא חי: <input type="file" id="file" accept="video/*"></label><button class="s" id="stop" disabled>עצור</button></div>
   <div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
   <video id="vid" muted playsinline style="display:none"></video>
-  <div class="bar" id="bar2"><button class="s" id="toggle">הסתר את האפשרות הטובה</button><span id="stat" class="mute">בחרו מקור.</span></div>
+  <div class="bar" id="bar2"><button class="s" id="toggle">הסתר את האפשרות הטובה</button><button class="s" id="dir">כיוון התקפה: אוטומטי</button><button class="s" id="newmatch">מחצית / משחק חדש</button><span id="stat" class="mute">בחרו מקור.</span></div>
   <div class="bar" id="tools"><span class="mute">הקישו בתמונה:</span>
     <button class="tool on" data-t="ball"><span class="dot" style="background:#ffe600"></span>הכדור</button>
     <button class="tool" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button></div>

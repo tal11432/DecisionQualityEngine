@@ -35,3 +35,20 @@ def test_ball_tracker_and_carrier_from_ball():
     r = json.loads(subprocess.run(["node", "-e", js, STATIC], capture_output=True, text=True, check=True).stdout)
     assert abs(r["x"] - 252) < 4 and abs(r["y"] - 120) < 4 and r["path"] == 20
     assert r["keys"] == [0, None, 1]
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_attack_direction_and_non_play():
+    js = """
+    const V = require(process.argv[1] + '/video.js');
+    const m = V.newMatch(), pl = (x, team) => ({ p: [x, 30], team });
+    const frame = [pl(103, 1), pl(100, 1), pl(96, 1), pl(90, 1), pl(92, 0), pl(88, 0), pl(85, 0), pl(80, 0)];
+    for (let i = 0; i < 6; i++) V.voteDefender(m, frame, 'right');
+    const scene = { carrier: [100, 20], teammates: [[90, 40]], opponents: [[70, 40]], keeper: [119, 40] }, away = V.turn(scene);
+    const img = (r, g, b) => { const d = new Uint8ClampedArray(64 * 64 * 4); for (let i = 0; i < 64 * 64; i++) d.set([r, g, b, 255], 4 * i); return { data: d, w: 64, h: 64 }; };
+    console.log(JSON.stringify({ right: V.defenderOf(m, 'right'), left: V.defenderOf(m, 'left'), attacker: V.direction(m, 'right', 0, 'auto').away, defender: V.direction(m, 'right', 1, 'auto').away, forced: V.direction(m, 'right', 1, 'seen').away,
+      none: V.direction(V.newMatch(), 'right', 1, 'auto').known, carrier: away.carrier, mates: away.teammates.length, keeper: away.keeper, grass: V.notPlay(img(60, 130, 50)), crowd: V.notPlay(img(120, 110, 120)), big: V.closeUp([{ box: [0, 0, 100, 400] }], 720) }));
+    """
+    r = json.loads(subprocess.run(["node", "-e", js, STATIC], capture_output=True, text=True, check=True).stdout)
+    assert (r["right"], r["left"], r["attacker"], r["defender"], r["forced"], r["none"]) == (1, 0, False, True, False, False)
+    assert r["carrier"] == [20, 60] and r["mates"] == 2 and r["keeper"] is None
+    assert (r["grass"], r["crowd"], r["big"]) == (False, True, True)

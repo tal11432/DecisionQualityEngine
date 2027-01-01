@@ -20,7 +20,7 @@
     if (stream) vid.srcObject = stream; else { vid.src = URL.createObjectURL(file); vid.loop = !!window.DS_LOOP; }
     await vid.play(); if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
     off.width = Math.min(W_MAX, vid.videoWidth); off.height = Math.round(vid.videoHeight * off.width / vid.videoWidth); cv.width = off.width; cv.height = off.height;
-    S = { on: true, stream, t0: now(), chunks: [], rec: null, img: null, frames: 0 }; E = DSLive.create((d, h, w) => S.run(d, h, w));
+    S = { on: true, stream, t0: now(), chunks: [], rec: null, img: null, frames: 0 }; E = DSLive.create((d, h, w) => S.run(d, h, w)); E.direction = dirMode;
     $('stop').disabled = false; $('after').hidden = true; picked.clear(); table(null);
     if (stream && window.MediaRecorder) { const s = S; s.rec = new MediaRecorder(stream); s.rec.ondataavailable = e => { if (e.data.size) s.chunks.push(e.data); }; s.rec.onstop = () => save(s); s.rec.start(1000); }
     if (stream) stream.getVideoTracks()[0].addEventListener('ended', stop); else vid.onended = stop;
@@ -41,7 +41,7 @@
     draw(s); setTimeout(() => fast(s), Math.max(10, FAST - (now() - began) * 1000));
   }
   // ---- slow loop: analysis of the newest frame whenever the machine is free
-  const SAY = { noPitch: 'קווי המגרש לא מזוהים בפריים הזה.', notPlay: 'זה לא נראה כמו צילום משחק רחב.', noCarrier: 'בחרו "הכדור" והקישו עליו', cut: 'אחרי חיתוך: הקישו על הכדור', ok: 'מעודכן', error: 'לא ניתן לחשב ציון לפריים הזה' };
+  const SAY = { noPitch: 'קווי המגרש לא מזוהים בפריים הזה.', notPlay: 'לא מוצג: זה לא צילום משחק רחב.', noCarrier: 'בחרו "הכדור" והקישו עליו', cut: 'אחרי חיתוך: הקישו על הכדור', ok: 'מעודכן', error: 'לא ניתן לחשב ציון לפריים הזה' };
   async function slow(s) {
     let sess;
     try { stat('טוען את מודל הזיהוי...'); sess = await DSDetect.load(stat); } catch (e) { stat('טעינת המודל נכשלה: ' + String(e && e.message || e).slice(0, 120)); return; }
@@ -58,7 +58,7 @@
   function table(d) {
     const v = $('verdict'), tb = $('tbl'), body = tb.querySelector('tbody'); body.innerHTML = ''; $('space').textContent = '';
     if (!d) { v.textContent = 'אין המלצה כרגע (אין מחזיק כדור מזוהה).'; tb.hidden = true; return; }
-    v.textContent = d.res.options.length ? 'לחצו על שורה כדי לצייר אותה.' : 'אין אפשרות מעל הסף 26.'; tb.hidden = !d.res.options.length;
+    v.textContent = (d.away ? 'תוקפים לשער שמחוץ לתמונה. ' : d.known ? '' : 'כיוון ההתקפה עוד לא ידוע: מניחים שתוקפים לשער שבתמונה. ') + (d.res.options.length ? 'לחצו על שורה כדי לצייר אותה.' : 'אין אפשרות מעל הסף 26.'); tb.hidden = !d.res.options.length;
     d.res.options.forEach((o, i) => { const tr = document.createElement('tr'); tr.className = picked.has(key(o)) ? 'sel' : ''; tr.innerHTML = `<td>${i + 1}</td><td>${o.kind === 'shot' ? 'בעיטה' : 'מסירה ' + o.dist_m.toFixed(0) + " מ'"}</td><td><span class="sc">${o.score}</span></td><td>${o.q.toFixed(3)}</td>`;
       tr.onclick = () => { const k = key(o); picked.has(k) ? picked.delete(k) : picked.add(k); tr.classList.toggle('sel'); }; body.appendChild(tr); });
     if (d.space) $('space').textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}`;
@@ -78,6 +78,9 @@
   }
 
   $('cam').onclick = () => start('camera'); $('screen').onclick = () => start('screen'); $('file').onchange = e => { if (e.target.files[0]) start('file', e.target.files[0]); }; $('stop').onclick = stop;
+  let dirMode = 'auto'; const DIRS = { auto: 'כיוון התקפה: אוטומטי', seen: 'כיוון: לשער שבתמונה', unseen: 'כיוון: לשער שמחוץ לתמונה' };
+  $('dir').onclick = () => { dirMode = dirMode === 'auto' ? 'seen' : dirMode === 'seen' ? 'unseen' : 'auto'; $('dir').textContent = DIRS[dirMode]; if (E) E.direction = dirMode; };
+  $('newmatch').onclick = () => { if (E) E.newMatch(); };
   $('toggle').onclick = () => { show = !show; $('toggle').textContent = show ? 'הסתר את האפשרות הטובה' : 'הצג את האפשרות הטובה'; };
   $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; tool = b.dataset.t; document.querySelectorAll('.tool').forEach(x => x.classList.toggle('on', x === b)); });
   cv.addEventListener('pointerdown', ev => {

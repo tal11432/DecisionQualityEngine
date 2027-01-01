@@ -48,7 +48,7 @@
   function imagePoint(cams, t, p, proj) {
     if (!cams.length) return null; let i = 0; while (i < cams.length - 1 && cams[i + 1].t <= t) i++; const a = cams[i], b = cams[i + 1];
     if (!a.toImage) return null; const q = proj(a.toImage, p[0], p[1]); if (q[2] <= 0) return null;
-    if (!b || !b.toImage || t <= a.t) return [q[0], q[1]]; const r = proj(b.toImage, p[0], p[1]), f = (t - a.t) / (b.t - a.t); return [q[0] + (r[0] - q[0]) * f, q[1] + (r[1] - q[1]) * f];
+    if (!b || !b.toImage || b.cut || t <= a.t) return [q[0], q[1]]; const r = proj(b.toImage, p[0], p[1]), f = (t - a.t) / (b.t - a.t); return [q[0] + (r[0] - q[0]) * f, q[1] + (r[1] - q[1]) * f];
   }
   // carrier keyframes: [{t, id}] sorted by time; id null = nobody (ball in flight)
   const carrierAt = (keys, t) => { let id = null; for (const k of keys) { if (k.t <= t + 1e-3) id = k.id; else break; } return id; };
@@ -80,6 +80,38 @@
     scene.carrier = [Math.max(0, Math.min(120, scene.carrier[0])), Math.max(0, Math.min(80, scene.carrier[1]))];
     return scene;
   }
-  const api = { CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
+  /* ---- broadcast footage (roadmap stage 5) ---- */
+  // what is kept for a whole match, across camera shots: the two kit colours and which team was seen defending the goal on each side
+  const newMatch = () => ({ centres: null, votes: [0, 0] });          // votes[0]: team 0 defends the left goal (team 1 the right one); votes[1]: the other way round
+  // which side of the picture the goal of the current view is on
+  const goalSide = (toImage, proj) => proj(toImage, 105, 34)[0] < proj(toImage, 80, 34)[0] ? 'left' : 'right';
+  /* One frame's vote on the defending team, only when the camera is clearly on this half. With the keeper found: the team whose three outfield players are nearest to him
+     (91% / 79% of annotated frames on two groups of sequences). Without him: nearest to the goal line, ignoring wide players such as a corner taker (87% / 75%).
+     players: [{p: pitch metres, team: 0|1|null}], keeper: pitch metres or null */
+  function voteDefender(match, players, side, keeper) {
+    const xs = players.map(q => q.p[0]).sort((a, b) => a - b); if (xs.length < 8 || xs[xs.length >> 1] < 72.5) return;
+    const gap = keeper ? p => Math.hypot(p[0] - keeper[0], p[1] - keeper[1]) : p => Math.abs(105 - p[0]);
+    const near = [0, 1].map(t => players.filter(q => q.team === t && (keeper || Math.abs(q.p[1] - 34) <= 20)).map(q => gap(q.p)).sort((a, b) => a - b)); if (near[0].length < 3 || near[1].length < 3) return;
+    const m = a => (a[0] + a[1] + a[2]) / 3, defender = m(near[0]) < m(near[1]) ? 0 : 1;
+    match.votes[(defender === 0) === (side === 'left') ? 0 : 1]++;
+  }
+  function defenderOf(match, side) {
+    const [a, b] = match.votes; if (a + b < 6 || Math.max(a, b) < 0.8 * (a + b)) return null;     // a wrong flip ruins the advice: ask for a clear majority
+    const leftDefender = a > b ? 0 : 1; return side === 'left' ? leftDefender : 1 - leftDefender;
+  }
+  /* Is the carrier's team attacking the goal in view? mode: 'seen' / 'unseen' set by the user, or 'auto'. Unknown counts as 'seen' (the attack the camera shows), and says so. */
+  function direction(match, side, carrierTeam, mode) {
+    if (mode === 'seen' || mode === 'unseen') return { away: mode === 'unseen', known: true };
+    const d = defenderOf(match, side); return { away: d !== null && d === carrierTeam, known: d !== null };
+  }
+  // the scene seen from a team attacking the other way; the keeper in view is then the carrier's own, and the opposing keeper is out of the picture
+  const flip = p => [120 - p[0], 80 - p[1]];
+  const turn = scene => ({ carrier: flip(scene.carrier), teammates: scene.teammates.concat(scene.keeper ? [scene.keeper] : []).map(flip), opponents: scene.opponents.map(flip), keeper: null });
+  // crowd, advertisement, studio, black: hardly any grass in the picture
+  function grassShare(img) { let on = 0, all = 0; const d = img.data; for (let y = 4; y < img.h; y += 8) for (let x = 4; x < img.w; x += 8) { const p = 4 * (y * img.w + x), r = d[p], g = d[p + 1], b = d[p + 2]; all++; if (g > r * 1.03 && g > b * 1.12 && g > 40) on++; } return on / all; }
+  const notPlay = img => grassShare(img) < 0.2;
+  // a close-up: the people in the picture are far too big for a match view
+  function closeUp(players, h) { const s = players.map(p => p.box[3] - p.box[1]).sort((a, b) => a - b); return s.length > 0 && s[s.length >> 1] > 0.3 * h; }
+  const api = { newMatch, goalSide, voteDefender, defenderOf, direction, turn, flip, grassShare, notPlay, closeUp, CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSVideo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

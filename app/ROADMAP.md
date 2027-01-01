@@ -85,6 +85,8 @@ Working instructions for the next improvements of the Decision Score app. The fi
 
 ## Stage 5: direction changes and real broadcast footage
 
+**Status:** first version. Shots, non-play pictures and a manual direction button work on test sequences (crowd and close-up were simulated by enlarging real frames; no real advertisement or replay was tried). Automatic attack direction is unreliable and needs better team classification. Replays are not recognised.
+
 **Goal.** Remove the single-attack assumption of stages 3 and 4.
 
 - Detect which team has the ball and which goal it attacks. The visible goal is not always the attacked one: a team can have the ball in front of its own goal.
@@ -95,6 +97,8 @@ Working instructions for the next improvements of the Decision Score app. The fi
 **Done when (proposed):** no overlay on non-play frames in the test clips, and direction is right after each change of possession.
 
 ## Stage 6: distribution and marketing (added by the user; not started)
+
+**StatsBomb (the user's note):** the open-data page says: "If you publish, share or distribute any research, analysis or insights based on this data, please state the data source as StatsBomb and use our logo, available in our Media Pack." So: credit line + logo in the tool. The full licence PDF has not been read; commercial use is unconfirmed. The user is willing to share revenue with StatsBomb.
 
 - A product name.
 - How to distribute it (public site, installable web app, app stores).

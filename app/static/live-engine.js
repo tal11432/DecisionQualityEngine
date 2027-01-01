@@ -9,32 +9,38 @@
 
   function create(run) {
     V.CFG.hold = 4; V.CFG.maxGap = 6;     // analyses are seconds apart here, not fractions of a second
-    const e = { status: 'waiting', cuts: 0, cycle: 0, result: null };
+    const e = { status: 'waiting', cuts: 0, cycle: 0, result: null, direction: 'auto', match: V.newMatch() };     // match survives cuts
     let img = null, t = 0, small = null, guess = [0, 0], shift = [0, 0], shot;
-    const newShot = () => { shot = { state: { tracks: [] }, cam: null, tracker: null, ball: null, balls: [], keys: [], manual: null, centres: null }; e.result = null; };
+    const newShot = () => { shot = { state: { tracks: [] }, cam: null, tracker: null, ball: null, balls: [], keys: [], manual: null }; e.result = null; };
     newShot();
     e.step = (frame, time) => {
       const s = B.small(frame, 8); let cut = false;
       if (small) { guess = B.cameraShift(small, s, guess); if (B.change(small, s, guess) > CFG.cut) { cut = true; e.cuts++; guess = [0, 0]; newShot(); e.status = 'cut'; } }
       shift = [shift[0] + guess[0], shift[1] + guess[1]]; small = s; img = frame; t = time;
+      if (V.notPlay(frame)) { e.result = null; e.status = 'notPlay'; return { cut }; }
       if (shot.tracker) { const b = shot.tracker.step(frame); shot.ball = b;
         if (!b.lost && shot.cam) { const q = P.proj(shot.cam.toPitch, b.x - (shift[0] - shot.cam.shift[0]), b.y - (shift[1] - shot.cam.shift[1])); shot.balls.push({ t: time, p: [q[0], q[1]], lost: false }); while (shot.balls.length && shot.balls[0].t < time - CFG.keep) shot.balls.shift(); } }
       return { cut };
     };
     e.analyse = async () => {
       if (!img) return;
+      if (V.notPlay(img)) { e.result = null; e.status = 'notPlay'; return; }
       const mine = shot, frame = img, at = t, moved = shift.slice();
       let cam = mine.cam ? P.track(mine.cam.toImage, frame.data, frame.w, frame.h) : null;
       if (!cam || !cam.ok) { const a = P.auto(frame.data, frame.w, frame.h); cam = a.ok && (a.confident || !mine.cam) ? a : null; }
       if (mine !== shot) return;                     // a cut happened meanwhile
       if (!cam) { e.status = 'noPitch'; e.result = null; return; }
-      const r = await S.analyze(frame, run, { toPitch: cam.toPitch, confident: true }, null);
+      const r = await S.analyze(frame, run, { toPitch: cam.toPitch, confident: true }, null, e.match.centres);
       if (mine !== shot) return;
-      if (r.players.length < CFG.minPlayers) { e.status = 'notPlay'; e.result = null; return; }
+      if (r.players.length < CFG.minPlayers || V.closeUp(r.players, frame.h)) { e.status = 'notPlay'; e.result = null; return; }
       mine.cam = { toImage: cam.toImage, toPitch: cam.toPitch, shift: moved }; mine.at = at;
       V.link(mine.state, at, r.players.map(p => { const q = P.proj(cam.toPitch, p.foot[0], p.foot[1]); return { p: [q[0], q[1]], f: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color }; }), p => P.proj(cam.toImage, p[0], p[1]));
       for (const tr of mine.state.tracks) while (tr.samples.length > 1 && tr.samples[0].t < at - CFG.keep) { tr.samples.shift(); if (tr.colours.length > 25) tr.colours.shift(); }
-      V.finalize(mine.state, S, mine.centres); if (!mine.centres && r.players.length >= CFG.manyPlayers) mine.centres = mine.state.centres;
+      V.finalize(mine.state, S, e.match.centres); if (!e.match.centres && r.players.length >= CFG.manyPlayers) e.match.centres = mine.state.centres;
+      const side = V.goalSide(cam.toImage, P.proj);
+      const now = mine.state.tracks.map(tr => [tr, tr.samples[tr.samples.length - 1]]).filter(x => x[1].t === at), gk = now.find(x => x[0].gk);
+      if (e.match.centres) V.voteDefender(e.match, now.map(x => x[1]), side, gk ? gk[1].p : null);
+      mine.side = side;
       decide(mine, at, cam, moved);
     };
     function decide(mine, at, cam, moved) {
@@ -43,14 +49,17 @@
       const b = mine.balls.filter(x => x.t <= at + 0.2).pop(), scene = V.sceneAt(mine.state, mine.keys, at, b && at - b.t < 0.5 ? b.p : null);
       e.result = null; e.status = 'noCarrier';
       if (!scene || !(scene.opponents.length || scene.keeper)) return;
-      try { e.result = { scene, res: DS.scoreSituation(Object.assign({ threshold: 26 }, scene)), space: scene.teammates.length ? DS.spaceSearch(scene, 1)[0] || null : null, toImage: cam.toImage, shift: moved, at }; e.status = 'ok'; } catch (err) { e.result = null; e.status = 'error'; e.error = String(err && err.message || err); }
+      const carrier = mine.state.tracks[V.carrierAt(mine.keys, at)], dir = V.direction(e.match, mine.side, V.teamAt(carrier, at), e.direction), used = dir.away ? V.turn(scene) : scene;
+      try { e.result = { scene, away: dir.away, known: dir.known, res: DS.scoreSituation(Object.assign({ threshold: 26 }, used)), space: used.teammates.length ? DS.spaceSearch(used, 1)[0] || null : null, toImage: cam.toImage, shift: moved, at }; e.status = 'ok'; } catch (err) { e.result = null; e.status = 'error'; e.error = String(err && err.message || err); }
     }
     // the decision placed on the newest frame: image positions are shifted by the camera motion since the analysed frame
     e.overlay = (now) => {
       const d = e.result; if (!d) return null; const dx = shift[0] - d.shift[0], dy = shift[1] - d.shift[1];
       const at = sb => { const q = P.proj(d.toImage, sb[0] * 105 / 120, sb[1] * 68 / 80); return q[2] > 0 ? [q[0] + dx, q[1] + dy] : null; };
-      return { age: now - d.at, from: at(d.scene.carrier), options: d.res.options.map(o => Object.assign({ to: at(o.target) }, o)), space: d.space ? Object.assign({ to: at(d.space.target) }, d.space) : null };
+      const back = p => d.away ? V.flip(p) : p;     // options were computed in the attacking team's frame
+      return { age: now - d.at, from: at(d.scene.carrier), options: d.res.options.map(o => Object.assign({}, o, { to: at(back(o.target)) })), space: d.space ? Object.assign({}, d.space, { to: at(back(d.space.target)) }) : null };
     };
+    e.newMatch = () => { e.match = V.newMatch(); newShot(); };      // another match, or the teams changed ends
     e.ball = () => shot.ball;
     e.tapBall = (x, y) => { if (!img) return; shot.tracker = B.create(img, x, y); shot.ball = { x, y, lost: 0 }; shot.balls = []; shot.manual = null; };
     // the user says who has the ball: the nearest player of the last analysis
