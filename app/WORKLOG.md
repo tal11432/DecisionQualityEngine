@@ -20,3 +20,4 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 - Save-picture button and rank numbers in video. Live page: fast/accurate detection choice.
 - Check: with the new keeper rule the keeper on clip SNGS-116 is labelled 14/15 samples (was 0/15).
 - Trained a small ball detector (430 kB, own training) and added it to the video tracker: 70/74/65% -> 77/79/73% on three unseen clips, taps 21 -> 14. Open: it overfits (more data or augmentation), not used in live mode; weights are trained on SoccerNet frames, whose licence for commercial use is unverified (stage 6).
+- Failure messages in Hebrew with the likely cause (unplayable video file, blocked download, camera refused, screen share on a phone, memory); browser test added.

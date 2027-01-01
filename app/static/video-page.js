@@ -9,7 +9,7 @@
   let ball = [];   // [{t, x, y (pixels of the analysed frame), p (pitch metres), lost}]
   const BALL_STEP = 0.08;
   const seek = t => new Promise(res => { if (Math.abs(vid.currentTime - t) < 1e-3 && vid.readyState >= 2) return res(); vid.addEventListener('seeked', () => res(), { once: true }); vid.currentTime = t; });
-  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; ball = []; memo.clear(); vid.src = URL.createObjectURL(f); vid.onloadeddata = async () => { if (!isFinite(vid.duration)) { await seek(1e7); } cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
+  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; ball = []; memo.clear(); vid.onerror = () => { $('go').disabled = true; stat('הדפדפן לא מצליח לפתוח את הקובץ. ייתכן שהקידוד לא נתמך (למשל HEVC מאייפון): המירו ל-MP4 בקידוד H.264.'); }; vid.src = URL.createObjectURL(f); vid.onloadeddata = async () => { if (!isFinite(vid.duration)) { await seek(1e7); } cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
 
   const shotOf = (shots, t) => { let s = shots[0]; for (const x of shots) if (x.from <= t + 1e-6) s = x; return s; };
   async function analyse() {
@@ -43,7 +43,7 @@
       A = { from, to, cams, shots, match, k: cv.width / W, W, H };
       const lost = cams.filter(c => !c.toImage).length; $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
       stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים; בכל שוט הקישו מחדש על הכדור)` : ''}. בחרו "הכדור" והקישו עליו.${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
-    } catch (e) { stat('הניתוח נכשל: ' + String(e && e.message || e).slice(0, 160)); }
+    } catch (e) { stat('הניתוח נכשל: ' + (/קווי המגרש/.test(e && e.message) ? e.message + '. צריך צילום רחב שרואים בו קווים, למשל את רחבת ה-16.' : DSDetect.why(e))); }
     busy = false; bar.hidden = true; $('go').disabled = false; draw();
   }
   $('go').onclick = analyse;
@@ -64,7 +64,7 @@
       const auto = DSVideo.carriersFromBall(shot.state, track);
       shot.keys = shot.keys.filter(k => k.t < t0 - 1e-6).concat(auto); memo.clear(); shown = undefined; await seek(t0);
       stat('מחזיק הכדור נקבע לפי הכדור. אם הסימון הצהוב על הכדור סוטה, עצרו שם והקישו על הכדור שוב.');
-    } catch (e) { stat('מעקב הכדור נכשל: ' + String(e && e.message || e).slice(0, 160)); }
+    } catch (e) { stat('מעקב הכדור נכשל: ' + DSDetect.why(e)); }
     busy = false; bar.hidden = true; draw();
   }
   function ballAt(t) { let best = null; for (const b of ball) if (Math.abs(b.t - t) <= BALL_STEP && (!best || Math.abs(b.t - t) < Math.abs(best.t - t))) best = b; return best; }

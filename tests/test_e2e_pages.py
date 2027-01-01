@@ -18,3 +18,11 @@ def test_pages_load_and_score():
         pytest.skip("node with playwright and a browser is not available")
     r = json.loads(subprocess.run(["node", os.path.join(HERE, "e2e_pages.js")], env=env, capture_output=True, text=True, check=True, timeout=120).stdout)
     assert r["errs"] == [] and r["rows"] >= 1
+
+
+def test_failures_are_explained_in_hebrew():
+    env = _node_env()
+    if env is None:
+        pytest.skip("node with playwright and a browser is not available")
+    r = json.loads(subprocess.run(["node", os.path.join(HERE, "e2e_errors.js")], env=env, capture_output=True, text=True, check=True, timeout=120).stdout)
+    assert r["errs"] == [] and r["video"] and r["live"] and "(failed to load" in r["why"]

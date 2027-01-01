@@ -233,7 +233,7 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
     if(r.doubt){document.getElementById('setup').open=true;document.getElementById('calmsg').textContent='⚠ המגרש כנראה לא זוהה נכון: לפי הקווים רבים מהשחקנים עומדים מחוץ למגרש. גררו את הריבועים הכתומים או לחצו "כיול ידני".';}
     stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור עצמו לא מזוהה).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;draw()}
-  catch(e){stat('הזיהוי האוטומטי אינו זמין כאן (נדרש חיבור לאינטרנט; בתוך הקישור הפרטי של claude.ai הורדת המודל חסומה). סמנו ידנית. פרטי התקלה: '+String(e&&e.message||e).slice(0,120))}}
+  catch(e){stat('הזיהוי האוטומטי לא עבד. '+DSDetect.why(e)+' אפשר להמשיך בסימון ידני.')}}
 // fill all marks from the detection, with `team` as the attacking side
 function applySquad(carrierIdx,team){const me=carrierIdx>=0?squad.list[carrierIdx]:null;if(me){const v=toMark(me.img);if(v)S.carrier=v}
   S.mates=[];S.opps=[];S.gk=null;let skipped=0;

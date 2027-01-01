@@ -26,6 +26,19 @@
     })().catch(e => { loading = null; throw e; });
     return loading;
   }
+  // why something failed, in words a user can act on; the technical text is kept at the end for reports
+  function why(e) {
+    const text = String(e && e.message || e), name = String(e && e.name || '');
+    const say = name === 'NotAllowedError' ? 'הגישה נדחתה. אשרו את הבקשה בדפדפן (או בהגדרות האתר) ונסו שוב.'
+      : name === 'NotFoundError' ? 'לא נמצאה מצלמה במכשיר.'
+      : name === 'NotReadableError' ? 'המצלמה תפוסה על ידי תוכנה אחרת. סגרו אותה ונסו שוב.'
+      : /getDisplayMedia/.test(text) ? 'הדפדפן הזה לא יכול לשתף חלון (בטלפון זה לא אפשרי). השתמשו במצלמה או בקובץ.'
+      : /getUserMedia|mediaDevices/.test(text) ? 'הדפדפן לא מאפשר מצלמה מהכתובת הזו. פתחו דרך localhost או https.'
+      : /failed to load|fetch|network|NetworkError|Load failed/i.test(text) ? 'ההורדה של מנוע הזיהוי נכשלה: בדקו את החיבור לאינטרנט וחוסמי פרסומות. בקישור הפרטי של claude.ai ההורדה חסומה.'
+      : /memory|allocat|OOM/i.test(text) ? 'אין מספיק זיכרון בדפדפן. סגרו לשוניות אחרות, רעננו, ונסו קטע קצר יותר.'
+      : 'תקלה לא צפויה.';
+    return `${say} (${text.slice(0, 100)})`;
+  }
   // the ball detector trained for this project (ball_net.js holds it as text); the runtime comes with the person detector
   let ballSession = null;
   async function ballNet(onStatus) {
@@ -65,5 +78,5 @@
     const w = b[2] - b[0], h = b[3] - b[1], lying = w > 1.2 * h;
     return { foot: lying ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, b[3]], box: b, lying, score: b[4] };
   }
-  root.DSDetect = { snapToFeet, detectAround, load, ballNet, config: CFG };
+  root.DSDetect = { snapToFeet, detectAround, load, ballNet, why, config: CFG };
 })(typeof window !== 'undefined' ? window : globalThis);

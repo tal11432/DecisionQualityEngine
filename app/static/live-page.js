@@ -11,14 +11,16 @@
   const grab = () => { g.drawImage(vid, 0, 0, off.width, off.height); return { data: g.getImageData(0, 0, off.width, off.height).data, w: off.width, h: off.height }; };
   const now = () => performance.now() / 1000;
 
+  const BAD_FILE = 'הדפדפן לא מצליח לנגן את המקור. אם זה קובץ, ייתכן שהקידוד לא נתמך (למשל HEVC): המירו ל-MP4 בקידוד H.264.';
   async function start(kind, file) {
     stop(); let stream = null;
     try {
       if (kind === 'camera') stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       else if (kind === 'screen') stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-    } catch (e) { stat('אין גישה למקור: ' + String(e && e.message || e).slice(0, 120)); return; }
+    } catch (e) { stat('אין גישה למקור: ' + DSDetect.why(e)); return; }
     if (stream) vid.srcObject = stream; else { vid.src = URL.createObjectURL(file); vid.loop = !!window.DS_LOOP; }
-    await vid.play(); if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
+    try { await vid.play(); if (!vid.videoWidth) await new Promise((r, j) => { vid.addEventListener('loadedmetadata', r, { once: true }); vid.addEventListener('error', j, { once: true }); }); }
+    catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); stat(BAD_FILE); return; }
     off.width = Math.min(W_MAX, vid.videoWidth); off.height = Math.round(vid.videoHeight * off.width / vid.videoWidth); cv.width = off.width; cv.height = off.height;
     S = { on: true, stream, t0: now(), chunks: [], rec: null, img: null, frames: 0 }; E = DSLive.create((d, h, w) => S.run(d, h, w)); E.direction = dirMode;
     $('stop').disabled = false; $('after').hidden = true; picked.clear(); table(null);
@@ -44,7 +46,7 @@
   const SAY = { noPitch: 'קווי המגרש לא מזוהים בפריים הזה.', notPlay: 'לא מוצג: זה לא צילום משחק רחב.', noCarrier: 'בחרו "הכדור" והקישו עליו', cut: 'אחרי חיתוך: הקישו על הכדור', ok: 'מעודכן', error: 'לא ניתן לחשב ציון לפריים הזה' };
   async function slow(s) {
     let sess;
-    try { stat('טוען את מודל הזיהוי...'); sess = await DSDetect.load(stat); } catch (e) { stat('טעינת המודל נכשלה: ' + String(e && e.message || e).slice(0, 120)); return; }
+    try { stat('טוען את מודל הזיהוי...'); sess = await DSDetect.load(stat); } catch (e) { stat('טעינת המודל נכשלה: ' + DSDetect.why(e)); return; }
     s.run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
     while (s.on && s === S) {
       if (!s.img) { await new Promise(r => setTimeout(r, 100)); continue; }
