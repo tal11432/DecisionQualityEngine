@@ -23,8 +23,10 @@ const onPitch = (k, q) => { const c = camAt(k); if (!c.toPitch) return null; con
     else { const r = tr.step(img, await heat(img)); q = [r.x, r.y]; lost = !!r.lost; if (g) { if (Math.hypot(r.x - g[0], r.y - g[1]) < 20) bad = 0; else if (++bad >= 5) tr = null; } }
     if (q) { const m = onPitch(k, q); if (m) tracked.push({ t: k / 25, p: m, lost }); }
   }
+  const auto = [];      // no tap at all: the ball path over the whole clip (candidates from ball_candidates.js, if given)
+  if (process.env.CAND) { const F = JSON.parse(fs.readFileSync(path.join(process.env.CAND, path.basename(dir) + '.json'))); B.bestPath(F).forEach((q, i) => { if (!q) return; const m = onPitch(F[i].k, [q.x, q.y]); if (m) auto.push({ t: F[i].k / 25, p: m, lost: q.p === 0 }); }); }
   const out = { clip: path.basename(dir), taps };
-  for (const [name, list] of [['annotated', real], ['tracked', tracked]]) {
+  for (const [name, list] of [['annotated', real], ['tracked', tracked], ['auto', auto]]) {
     const keys = V.carriersFromBall(state, list); let right = 0, wrong = 0, none = 0;
     for (const { e, t, dets } of samples) {
       const gt = labels[e.k].filter(g => g.pitch && g.pitch[0] !== null), ball = gt.find(g => g.role === 'ball'); if (!ball) continue;

@@ -2,4 +2,5 @@ End to end on 13 annotated SoccerNet clips (6-10 s, test split except 050), yolo
 eval_decision.js (carrier and attack direction given): same best option about 35 of 56 moments, same kind about 45; following the video's advice lost more than 10 points twice.
   Clearly best option (5+ points over the next): only 5 moments, too few to say anything.
 eval_carrier.js (one tap on the ball, new tap after 0.4 s of error; carrier from the tracked ball): of 56 moments right player 43, wrong player 3, no player 10.
+  With NO tap (ball path over the whole clip): right player 35, wrong 4, none 17.
   With the annotated ball instead of the tracked one: 41 / 3 / 12. The carrier rule, not the ball tracker, is what leaves moments without a player.
