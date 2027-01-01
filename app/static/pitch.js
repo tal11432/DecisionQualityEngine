@@ -1,0 +1,162 @@
+/* Automatic pitch calibration from one broadcast frame (roadmap stage 1): grass mask -> thin bright "line" pixels -> Hough lines -> every plausible assignment of four lines to real pitch lines ->
+   the homography whose projected pitch covers the line pixels best -> least-squares refinement. Pure JavaScript, no dependencies; works in the browser (window.DSPitch) and in node.
+   World coordinates are metres in the ATTACKING frame: the visible goal is at X = 105, Y grows to the attacker's right (so the picture may show that goal on the left or on the right).
+   Returns H (image pixels of the input -> metres), its inverse, and a confidence. Nothing here was fitted; thresholds were chosen on the development frames (data/pitchset/valid). */
+(function (root) {
+  // ---------------- pitch template (the half with the visible goal)
+  const ACROSS = [105, 99.5, 88.5, 52.5], ALONG = [0, 13.84, 24.84, 43.16, 54.16, 68];
+  const arc = (cx, cy, r, a0, a1, n) => { const p = []; for (let i = 0; i < n; i++) { const t = a0 + (a1 - a0) * i / n, u = a0 + (a1 - a0) * (i + 1) / n; p.push([[cx + r * Math.cos(t), cy + r * Math.sin(t)], [cx + r * Math.cos(u), cy + r * Math.sin(u)]]); } return p; };
+  const HALF = Math.acos(5.5 / 9.15);
+  const SEGS = [[[105, 0], [105, 68]], [[99.5, 24.84], [99.5, 43.16]], [[99.5, 24.84], [105, 24.84]], [[99.5, 43.16], [105, 43.16]],
+    [[88.5, 13.84], [88.5, 54.16]], [[88.5, 13.84], [105, 13.84]], [[88.5, 54.16], [105, 54.16]], [[52.5, 0], [105, 0]], [[52.5, 68], [105, 68]], [[52.5, 0], [52.5, 68]]]
+    .concat(arc(94, 34, 9.15, Math.PI - HALF, Math.PI + HALF, 8), arc(52.5, 34, 9.15, 0, 2 * Math.PI, 20));
+
+  // ---------------- small linear algebra
+  function solve(A, n) { for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; if (Math.abs(A[p][c]) < 1e-12) return null; const t = A[c]; A[c] = A[p]; A[p] = t;
+      for (let r = 0; r < n; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; if (f) for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k]; } } return A.map((r, i) => r[n] / r[i]); }
+  // homography world -> image, both scaled to order 1 for conditioning; exact for 4 pairs, least squares (weighted) for more
+  function homography(W, I, weights) {
+    const rows = []; for (let i = 0; i < W.length; i++) { const x = W[i][0] / 100, y = W[i][1] / 100, u = I[i][0] / 1000, v = I[i][1] / 1000, w = weights ? weights[i] : 1;
+      rows.push([w * x, w * y, w, 0, 0, 0, -w * u * x, -w * u * y, w * u], [0, 0, 0, w * x, w * y, w, -w * v * x, -w * v * y, w * v]); }
+    let A = rows; if (rows.length > 8) { A = []; for (let i = 0; i < 8; i++) { const r = new Array(9).fill(0); for (const q of rows) { const f = q[i]; if (f) for (let j = 0; j < 9; j++) r[j] += f * q[j]; } A.push(r); } } else A = rows.map(r => r.slice());
+    const h = solve(A, 8); if (!h) return null;
+    return [10 * h[0], 10 * h[1], 1000 * h[2], 10 * h[3], 10 * h[4], 1000 * h[5], h[6] / 100, h[7] / 100, 1];
+  }
+  const proj = (H, x, y) => { const w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w, w]; };
+  function inv3(m) { const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C; if (Math.abs(det) < 1e-12) return null;
+    return [A / det, (c * h - b * i) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, (c * d - a * f) / det, C / det, (b * g - a * h) / det, (a * e - b * d) / det]; }
+
+  // ---------------- image processing
+  function masks(rgba, w, h) {
+    const n = w * h, lum = new Float32Array(n), integ = new Int32Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { const i = y * w + x, r = rgba[4 * i], g = rgba[4 * i + 1], b = rgba[4 * i + 2]; lum[i] = 0.3 * r + 0.59 * g + 0.11 * b;
+        row += (g > r * 1.03 && g > b * 1.12 && g > 40) ? 1 : 0; integ[(y + 1) * (w + 1) + x + 1] = integ[y * (w + 1) + x + 1] + row; } }
+    const frac = (x, y, k) => { const x0 = Math.max(0, x - k), x1 = Math.min(w, x + k + 1), y0 = Math.max(0, y - k), y1 = Math.min(h, y + k + 1);
+      return (integ[y1 * (w + 1) + x1] - integ[y0 * (w + 1) + x1] - integ[y1 * (w + 1) + x0] + integ[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0)); };
+    const field = new Uint8Array(n), line = new Uint8Array(n), s = Math.max(3, Math.round(w / 220)), k = Math.round(w / 75);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (frac(x, y, k) < 0.55) continue; field[i] = 1;
+      if (x < s || y < s || x >= w - s || y >= h - s) continue; const v = lum[i];
+      const across = v - lum[i - s] > 14 && v - lum[i + s] > 14, down = v - lum[i - s * w] > 14 && v - lum[i + s * w] > 14;
+      if (!(across || down)) continue; const r = rgba[4 * i], g = rgba[4 * i + 1], b = rgba[4 * i + 2]; if (Math.min(r, g, b) < 0.42 * Math.max(r, g, b)) continue; line[i] = 1; }
+    // thin bright VERTICAL strokes anywhere (goal posts stand against boards and crowd, outside the grass)
+    const post = new Uint8Array(n); for (let y = 0; y < h; y++) for (let x = s; x < w - s; x++) { const i = y * w + x, v = lum[i]; if (v > 110 && v - lum[i - s] > 16 && v - lum[i + s] > 16) post[i] = 1; }
+    // the pitch is the largest connected green region (stands, boards and screens can be green too); line pixels outside it are dropped
+    const label = new Int32Array(n), stack = new Int32Array(n); let bestL = 0, bestN = 0, id = 0;
+    for (let i = 0; i < n; i++) { if (!field[i] || label[i]) continue; id++; let sp = 0, count = 0; stack[sp++] = i; label[i] = id;
+      while (sp) { const j = stack[--sp], x = j % w; count++; for (const m of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) if (m >= 0 && m < n && field[m] && !label[m]) { label[m] = id; stack[sp++] = m; } }
+      if (count > bestN) { bestN = count; bestL = id; } }
+    for (let i = 0; i < n; i++) if (label[i] !== bestL) { field[i] = 0; line[i] = 0; }
+    return { field, line, post };
+  }
+
+  // Hough with greedy removal: strongest line, refit its pixels (principal axis), keep its longest connected run, remove, repeat
+  function hough(line, w, h, maxLines) {
+    let pts = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (line[y * w + x]) pts.push(x, y);
+    const NT = 180, cs = [], sn = []; for (let t = 0; t < NT; t++) { cs.push(Math.cos(t * Math.PI / NT)); sn.push(Math.sin(t * Math.PI / NT)); }
+    const diag = Math.hypot(w, h), dr = 2, NR = Math.ceil(2 * diag / dr) + 1, out = [];
+    for (let it = 0; it < maxLines + 12 && out.length < maxLines && pts.length > 60; it++) {
+      const acc = new Int32Array(NT * NR);
+      for (let i = 0; i < pts.length; i += 2) for (let t = 0; t < NT; t++) acc[t * NR + Math.round((pts[i] * cs[t] + pts[i + 1] * sn[t] + diag) / dr)]++;
+      let best = 0; for (let j = 1; j < acc.length; j++) if (acc[j] > acc[best]) best = j; if (acc[best] < 30) break;
+      let t = Math.floor(best / NR), c = cs[t], s = sn[t], rho = (best % NR) * dr - diag, cx = 0, cy = 0, m = 0, sxx = 0, sxy = 0, syy = 0;
+      for (let pass = 0; pass < 2; pass++) { cx = cy = m = sxx = sxy = syy = 0; for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] * c + pts[i + 1] * s - rho) < 3) { const x = pts[i], y = pts[i + 1]; m++; cx += x; cy += y; sxx += x * x; sxy += x * y; syy += y * y; }
+        if (m < 10) break; cx /= m; cy /= m; sxx = sxx / m - cx * cx; sxy = sxy / m - cx * cy; syy = syy / m - cy * cy; const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); c = -Math.sin(th); s = Math.cos(th); rho = cx * c + cy * s; }
+      const along = [], rest = []; for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] * c + pts[i + 1] * s - rho) < 3.5) along.push(-pts[i] * s + pts[i + 1] * c); else rest.push(pts[i], pts[i + 1]);
+      pts = rest; along.sort((a, b) => a - b); let len = 0, from = 0, a0 = 0, a1 = 0;
+      for (let i = 1; i <= along.length; i++) if (i === along.length || along[i] - along[i - 1] > 22) { const l = along[i - 1] - along[from]; if (l > len) { len = l; a0 = along[from]; a1 = along[i - 1]; } from = i; }
+      let support = 0; for (const a of along) if (a >= a0 && a <= a1) support++;
+      if (len >= 40 && support >= 30 && support / len > 0.4) out.push({ a: c, b: s, c: -rho, len, support, mx: -s * (a0 + a1) / 2 + c * rho, my: c * (a0 + a1) / 2 + s * rho });
+    }
+    return out;
+  }
+  const cross = (p, q) => { const d = p.a * q.b - q.a * p.b; return Math.abs(d) < 1e-9 ? null : [(p.b * q.c - q.b * p.c) / d, (q.a * p.c - p.a * q.c) / d]; };
+
+  // ---------------- scoring a homography against the line pixels
+  function dilate(line, w, h, r) { const out = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (line[y * w + x]) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < w && v < h) out[v * w + u] = 1; } return out; }
+  let stamp = null, round = 0;
+  // pixels per metre (largest and smallest) of the mapping at a world point: rejects pitches squashed onto a single line
+  function stretch(H, x, y) { const p = proj(H, x, y), a = (H[0] - H[6] * p[0]) / p[2], b = (H[1] - H[7] * p[0]) / p[2], c = (H[3] - H[6] * p[1]) / p[2], d = (H[4] - H[7] * p[1]) / p[2], q = a * a + b * b + c * c + d * d, det = Math.abs(a * d - b * c), smax = Math.sqrt((q + Math.sqrt(Math.max(0, q * q - 4 * det * det))) / 2); return [smax, det / smax, p[2]]; }
+  function plausible(H) { const [hi, lo, z] = stretch(H, 97, 34); return z > 0.02 && lo > 1.2 && hi < 120 && hi / lo < 14; }
+  function score(H, near, field, w, h, step, collect) {
+    let hit = 0, miss = 0; if (!stamp || stamp.length < w * h) stamp = new Int32Array(w * h); round++;
+    for (const sg of SEGS) {
+      const p = proj(H, sg[0][0], sg[0][1]), q = proj(H, sg[1][0], sg[1][1]); if (p[2] <= 0 && q[2] <= 0) continue;
+      let t0 = 0, t1 = 1; if (p[2] <= 0.05 || q[2] <= 0.05) { const t = (0.05 - p[2]) / (q[2] - p[2]); if (p[2] <= 0.05) t0 = t; else t1 = t; }
+      const at = t => proj(H, sg[0][0] + (sg[1][0] - sg[0][0]) * t, sg[0][1] + (sg[1][1] - sg[0][1]) * t), A = at(t0), B = at(t1);
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (!(L < 1e5)) return { total: -1e9, hit: 0, miss: 0 }; const n = Math.max(1, Math.ceil(L / step));
+      for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, x = Math.round(A[0] + (B[0] - A[0]) * f), y = Math.round(A[1] + (B[1] - A[1]) * f); if (x < 0 || y < 0 || x >= w || y >= h || !field[y * w + x]) continue;
+        const cell = (y >> 2) * w + (x >> 2); if (stamp[cell] !== round) { stamp[cell] = round; if (near[y * w + x]) hit += L / n; else miss += L / n; }                 // the same picture area is counted once
+        if (collect) collect.push([sg, t0 + (t1 - t0) * f, x, y, B[0] - A[0], B[1] - A[1]]); }
+    }
+    return { total: hit - 0.7 * miss, hit, miss };
+  }
+
+  function search(lines, near, field, w, h) {
+    const inside = p => p && p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h && field[Math.round(p[1]) * w + Math.round(p[0])];
+    const N = lines.length, parallelish = [];                                  // two lines of one family cannot cross inside the visible grass
+    for (let i = 0; i < N; i++) { parallelish.push([]); for (let j = 0; j < N; j++) parallelish[i].push(!inside(cross(lines[i], lines[j]))); }
+    const X = []; for (const a of ACROSS) for (const b of ACROSS) if (a !== b) X.push([a, b]); const Y = []; for (const a of ALONG) for (const b of ALONG) if (a !== b) Y.push([a, b]);
+    const top = []; let floor = 0;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { if (!parallelish[i][j]) continue;
+      for (let k = 0; k < N; k++) for (let l = k + 1; l < N; l++) { if (k === i || k === j || l === i || l === j || !parallelish[k][l]) continue;
+        const P = [cross(lines[i], lines[k]), cross(lines[i], lines[l]), cross(lines[j], lines[l]), cross(lines[j], lines[k])];
+        if (P.some(p => !p || Math.abs(p[0]) > 6 * w || Math.abs(p[1]) > 6 * w)) continue;
+        let turns = 0, area = 0; for (let m = 0; m < 4; m++) { const a = P[m], b = P[(m + 1) % 4], c = P[(m + 2) % 4], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); turns += z > 0 ? 1 : -1; area += a[0] * b[1] - b[0] * a[1]; }
+        if (Math.abs(turns) !== 4 || Math.abs(area) < 2 * 900) continue;
+        for (const [a1, a2] of X) for (const [b1, b2] of Y) {
+          if (((a2 - a1) * (b2 - b1) > 0) !== (area < 0)) continue;             // the camera is above the ground: the picture is never a mirror image of the pitch
+          const H = homography([[a1, b1], [a1, b2], [a2, b2], [a2, b1]], P); if (!H) continue;
+          const ws = [H[6] * a1 + H[7] * b1 + 1, H[6] * a1 + H[7] * b2 + 1, H[6] * a2 + H[7] * b2 + 1, H[6] * a2 + H[7] * b1 + 1]; if (ws.some(v => v <= 0.02) || !plausible(H)) continue;
+          const rough = score(H, near, field, w, h, 24); if (rough.total <= floor) continue;
+          top.push({ H, s: rough.total });
+          if (top.length > 400) { top.sort((a, b) => b.s - a.s); top.length = 150; floor = top[149].s; }
+        }
+      }
+    }
+    top.sort((a, b) => b.s - a.s); return top.slice(0, 150);
+  }
+
+  /* evidence for the goal: how much of each expected post (standing on the goal line at Y = 30.34 and 37.66, 2.44 m high) is actually a bright vertical stroke; 0..1, or null if neither base is in view */
+  function goalPosts(H, post, w, h) {
+    let sum = 0, n = 0;
+    for (const y of [30.34, 37.66]) { const b = proj(H, 105, y); if (b[2] <= 0 || b[0] < 6 || b[0] >= w - 6 || b[1] < 20 || b[1] >= h + 10) continue;
+      const height = Math.min(b[1], 2.44 * stretch(H, 105, y)[0] * 0.8); if (height < 14) continue; let best = 0;
+      for (let dx = -8; dx <= 8; dx++) for (const lean of [-0.06, 0, 0.06]) { let on = 0, all = 0; for (let t = 4; t < height; t += 2) { const u = Math.round(b[0] + dx + lean * t), v = Math.round(b[1] - t); if (u < 0 || u >= w || v < 0 || v >= h) continue; all++; if (post[v * w + u] || post[v * w + u - 1] || post[v * w + u + 1]) on++; } if (all > 6) best = Math.max(best, on / all); }
+      sum += best; n++; }
+    return n ? sum / n : null;
+  }
+  function refine(H, line, near, field, w, h) {
+    for (const win of [10, 7, 5, 3, 3]) {
+      const S = []; score(H, near, field, w, h, 6, S); const W = [], I = [], weights = [];
+      for (const [sg, t, x, y, dx, dy] of S) { const len = Math.hypot(dx, dy); if (!len) continue; const nx = -dy / len, ny = dx / len;
+        for (let d = 0; d <= win; d++) { let found = null; for (const sign of d ? [1, -1] : [1]) { const u = Math.round(x + sign * d * nx), v = Math.round(y + sign * d * ny); if (u >= 0 && v >= 0 && u < w && v < h && line[v * w + u]) { found = [u, v]; break; } }
+          if (found) { // centre of the painted line: average of the line pixels along the normal around the hit
+              let su = 0, sv = 0, m = 0; for (let e = -3; e <= 3; e++) { const u = Math.round(found[0] + e * nx), v = Math.round(found[1] + e * ny); if (u >= 0 && v >= 0 && u < w && v < h && line[v * w + u]) { su += u; sv += v; m++; } }
+              W.push([sg[0][0] + (sg[1][0] - sg[0][0]) * t, sg[0][1] + (sg[1][1] - sg[0][1]) * t]); I.push([su / m, sv / m]); weights.push(1 / (1 + d / 3)); break; } } }
+      if (W.length < 12) break; const H2 = homography(W, I, weights); if (!H2) break;
+      if (score(H2, near, field, w, h, 8).total < 0.8 * score(H, near, field, w, h, 8).total) break; H = H2;
+    }
+    return H;
+  }
+
+  /* rgba: Uint8 array of a w x h picture (about 960 wide works best). */
+  function detect(rgba, w, h) {
+    const { field, line, post } = masks(rgba, w, h), lines = hough(line, w, h, 16);
+    if (lines.length < 4) return { ok: false, reason: 'fewer than four pitch lines found', lines: lines.length };
+    const near = dilate(line, w, h, 2), cand = search(lines, near, field, w, h);
+    if (!cand.length) return { ok: false, reason: 'no consistent pitch found', lines: lines.length };
+    let total = 0; for (let i = 0; i < line.length; i++) total += line[i];
+    // among the best candidates prefer the one that also explains most of the detected line pixels
+    let best = null;
+    for (const c of cand.slice(0, 80)) {
+      let H = refine(c.H, line, near, field, w, h); if (!plausible(H)) H = c.H; const s = score(H, near, field, w, h, 4), S = []; score(H, near, field, w, h, 2, S);
+      const used = new Set(); for (const [, , x, y] of S) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < w && v < h && line[v * w + u]) used.add(v * w + u); }
+      const explained = used.size / Math.max(1, total), posts = goalPosts(H, post, w, h), value = s.total * (0.3 + explained) * (1 + 0.9 * (posts === null ? 0.25 : posts));
+      if (!best || value > best.value) best = { H, value, hit: s.hit, miss: s.miss, explained, posts };
+    }
+    const Hinv = inv3(best.H), fraction = best.hit / Math.max(1, best.hit + best.miss);
+    return { ok: true, toImage: best.H, toPitch: Hinv, fraction, explained: best.explained, posts: best.posts, hit: best.hit, confident: fraction >= 0.75 && best.hit >= 500 && best.explained >= 0.35, lines: lines.length };
+  }
+  const api = { detect, proj };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSPitch = api;
+})(typeof window !== 'undefined' ? window : globalThis);
