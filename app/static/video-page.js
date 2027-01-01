@@ -6,6 +6,8 @@
   const shotAt = t => { let s = A.shots[0]; for (const x of A.shots) if (x.from <= t + 1e-6) s = x; return s; };
   const camAt = t => { let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; return c; };
   const stat = t => { $('stat').textContent = t; };
+  // while the clip is analysed or the ball followed, the video is being read frame by frame: nothing else may move it or replace it
+  const lock = on => { busy = on; for (const id of ['go', 'file', 'back', 'fwd', 'scrub', 'play', 'tv']) $(id).disabled = on || (!A && ['back', 'fwd', 'scrub', 'play'].includes(id)); };
   let ball = [];   // [{t, x, y (pixels of the analysed frame), p (pitch metres), lost}]
   const BALL_STEP = 0.08;
   // opened straight from a file the browser gives the detector one core only; the local server lets it use several
@@ -38,7 +40,7 @@
   const shotOf = (shots, t) => { let s = shots[0]; for (const x of shots) if (x.from <= t + 1e-6) s = x; return s; };
   async function analyse() {
     const from = Math.max(0, Math.min(+$('from').value, vid.duration - 0.5)), len = Math.max(1, Math.min(30, +$('len').value || 10)), to = Math.min(vid.duration - 0.05, from + len);
-    busy = true; $('go').disabled = true; vid.pause(); const bar = $('prog'); bar.hidden = false; A = null; ball = []; memo.clear(); picked.clear();
+    A = null; lock(true); vid.pause(); const bar = $('prog'); bar.hidden = false; ball = []; memo.clear(); picked.clear();
     try {
       stat('טוען את מודל הזיהוי...'); const sess = await DSDetect.load(stat), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
       const [sw, sh] = scr.on ? scr.size() : [vid.videoWidth, vid.videoHeight], W = Math.min(1920, sw), H = Math.round(sh * W / sw), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
@@ -71,7 +73,7 @@
       memo.clear(); $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
       stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים)` : ''}. ${found ? 'הכדור זוהה אוטומטית (נכון ב-6 עד 7 מכל 10 פריימים): אם העיגול הצהוב לא על הכדור, עצרו שם והקישו עליו.' : 'בחרו "הכדור" והקישו עליו.'}${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
     } catch (e) { stat('הניתוח נכשל: ' + (/קווי המגרש/.test(e && e.message) ? e.message + '. צריך צילום רחב שרואים בו קווים, למשל את רחבת ה-16.' : DSDetect.why(e))); }
-    busy = false; bar.hidden = true; $('go').disabled = false; draw();
+    lock(false); bar.hidden = true; draw();
   }
   $('go').onclick = analyse;
 
@@ -101,7 +103,7 @@
 
   // follow the ball from the tapped point to the end of the segment; carrier changes after that moment are derived from it
   async function followBall(t0, x, y) {
-    busy = true; vid.pause(); const bar = $('prog'); bar.hidden = false;
+    lock(true); vid.pause(); const bar = $('prog'); bar.hidden = false;
     try {
       const { net, grab, heat } = await ballReader();
       const shot = shotAt(t0), next = A.shots[A.shots.indexOf(shot) + 1], end = next ? next.from - STEP : A.to;     // the ball is followed to the end of the shot
@@ -113,7 +115,7 @@
       shot.keys = shot.keys.filter(k => k.t < t0 - 1e-6).concat(auto); memo.clear(); shown = undefined; await seek(t0);
       stat('מחזיק הכדור נקבע לפי הכדור. אם הסימון הצהוב על הכדור סוטה, עצרו שם והקישו על הכדור שוב.');
     } catch (e) { stat('מעקב הכדור נכשל: ' + DSDetect.why(e)); }
-    busy = false; bar.hidden = true; draw();
+    lock(false); bar.hidden = true; draw();
   }
   function ballAt(t) { let best = null; for (const b of ball) if (Math.abs(b.t - t) <= BALL_STEP && (!best || Math.abs(b.t - t) < Math.abs(best.t - t))) best = b; return best; }
 
@@ -167,7 +169,7 @@
   const step = d => { if (!A) return; vid.pause(); vid.currentTime = Math.max(A.from, Math.min(A.to, vid.currentTime + d)); };
   $('back').onclick = () => step(-0.4); $('fwd').onclick = () => step(0.4); $('scrub').oninput = e => { vid.pause(); vid.currentTime = +e.target.value; };
   $('toggle').onclick = () => { show = !show; $('toggle').textContent = show ? 'הסתר את האפשרות הטובה' : 'הצג את האפשרות הטובה'; draw(); };
-  document.addEventListener('keydown', e => { if (e.key === ' ' && A) { e.preventDefault(); $('play').click(); } });
+  document.addEventListener('keydown', e => { if (e.key === ' ' && A && !busy) { e.preventDefault(); $('play').click(); } });
   $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; tool = b.dataset.t; document.querySelectorAll('.tool').forEach(x => x.classList.toggle('on', x === b)); });
   const changed = () => { memo.clear(); shown = undefined; draw(); };
   $('save').onclick = () => { if (!vid.videoWidth) return; cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `decision-${vid.currentTime.toFixed(1)}s.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); };

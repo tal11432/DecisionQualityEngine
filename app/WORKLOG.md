@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Video page: controls are locked while the clip is analysed or the ball followed (they could move or replace the video mid-read).
 - Screenshot: measured end to end (stage0/still_test_results.txt); an unsure pitch fit (usually far off) now warns above the scores and does not mark everything by itself.
 - Video: ghost players halved (177 -> 78) by holding a lost track 0.3 s instead of 0.6; evaluator fixed for camera re-fits (same best option 52/91, lost over 10 points 0).
 - Video/live camera tracking no longer drifts onto wrong lines unnoticed: fits more than 5 m off 65 -> 23 of 660 samples, more frames show nothing instead (stage0/camera_test_results.txt).
