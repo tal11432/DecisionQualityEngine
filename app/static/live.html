@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Decision Score - זמן אמת</title>
+<style>
+:root{--bg:#f4f5f2;--panel:#fff;--ink:#1d2a22;--mute:#667068;--line:#d9dcd5;--acc:#1d6b45;--warn:#9a5b00;--red:#c0392b;--blue:#2457b3}
+@media (prefers-color-scheme:dark){:root{--bg:#121714;--panel:#1b221e;--ink:#e6ece7;--mute:#9aa59d;--line:#2e3832;--acc:#4cc38a;--warn:#e3a53b;--red:#ee7466;--blue:#7aa2f0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",Arial,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}h1{margin:0;font-size:18px}header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:14px 16px;max-width:1500px;margin:0 auto}
+@media (max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.tool{border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+.tool.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
+button.p{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+button.s{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+label{font-size:13px;color:var(--mute)}input[type=range]{vertical-align:middle}select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px}
+#wrap{position:relative;direction:ltr}canvas{width:100%;height:auto;display:block;border-radius:8px;touch-action:none;cursor:crosshair}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:start}tr.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}tr{cursor:pointer}
+.sc{font-weight:700;font-size:15px;direction:ltr;display:inline-block;min-width:34px}
+.warn{color:var(--warn);font-size:13px;margin:6px 0}.mute{color:var(--mute);font-size:13px}.err{color:var(--red);font-size:13px}
+.legend span{margin-inline-end:12px;font-size:13px}
+#zoombar{display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap}
+@media (pointer:coarse){button.s,button.p,.tool{min-height:42px}select,input[type=file]{font-size:16px}input[type=range]{height:28px}input[type=checkbox]{width:20px;height:20px;vertical-align:-5px}th,td{padding:10px 4px}}
+
+@media (max-width:700px){main{display:block;padding:0}.card{border-radius:0;margin-bottom:8px}}
+#scrub{width:100%;direction:ltr}#bar2{margin-top:8px}progress{width:220px}input[type=number]{width:70px;font:inherit}
+</style>
+</head>
+<body>
+<header><h1>Decision Score: זמן אמת (ניסיוני)</h1><p>ההמלצה מתעדכנת בקצב שהמחשב מספיק לנתח. התקפה אחת לשער שרואים. שום דבר לא נשלח. <a href="index.html">תמונה</a> · <a href="video.html">וידאו</a></p></header>
+<main>
+<section class="card">
+  <div class="bar"><button class="p" id="cam">מצלמה</button><button class="p" id="screen">חלון או לשונית (שידור)</button><label>או קובץ, כאילו הוא חי: <input type="file" id="file" accept="video/*"></label><button class="s" id="stop" disabled>עצור</button></div>
+  <div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
+  <video id="vid" muted playsinline style="display:none"></video>
+  <div class="bar" id="bar2"><button class="s" id="toggle">הסתר את האפשרות הטובה</button><span id="stat" class="mute">בחרו מקור.</span></div>
+  <div class="bar" id="tools"><span class="mute">הקישו בתמונה:</span>
+    <button class="tool on" data-t="ball"><span class="dot" style="background:#ffe600"></span>הכדור</button>
+    <button class="tool" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button></div>
+  <div id="after" class="bar" hidden><a id="dl" class="s">שמור את ההקלטה</a><a id="replay" href="video.html#recording" class="s">נתח את ההקלטה</a></div>
+</section>
+<section class="card">
+  <div id="verdict" class="mute">אין עדיין המלצה.</div>
+  <table id="tbl" hidden><thead><tr><th>#</th><th>אפשרות</th><th>ציון</th><th>Q (xG)</th></tr></thead><tbody></tbody></table>
+  <div id="space" class="mute"></div>
+</section>
+</main>
+<script src="models.js"></script><script src="engine.js"></script><script src="detect.js"></script><script src="pitch.js"></script><script src="squad.js"></script><script src="ball.js"></script><script src="video.js"></script><script src="live-engine.js"></script><script src="live-page.js"></script>
+</body></html>

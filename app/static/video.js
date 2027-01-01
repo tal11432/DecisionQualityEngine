@@ -5,7 +5,7 @@
   // greedy linking in pitch metres around where each player is heading; the kit colour keeps neighbours of the other team apart
   const colourGap = (a, b) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0;
   const median = list => list.length ? list[0].map((_, q) => { const a = list.map(c => c[q]).sort((x, y) => x - y); return a[a.length >> 1]; }) : null;
-  const CFG = { maxGap: 1.6, gate: 0.9, drift: 1.6, colourWeight: 0.012 };
+  const CFG = { hold: 0.6, maxGap: 1.6, gate: 0.9, drift: 1.6, colourWeight: 0.012 };
   /* dets: {p: pitch metres, f: foot in image pixels, h: box height in pixels, color, down}. `toImage(p)` projects into the CURRENT frame, which removes the camera motion;
      distances are measured in units of the player's height, so far and near players are treated alike (far ones jitter by metres on the pitch but only by pixels in the picture). */
   function link(state, t, dets, toImage) {
@@ -21,8 +21,8 @@
     return state;
   }
   /* After the whole clip: the two kit colours from all detections together, one team per track, and the keeper (an odd kit that stays in front of the goal). `S` is squad.js. */
-  function finalize(state, S) {
-    const all = []; for (const tr of state.tracks) all.push(...tr.colours); const step = Math.max(1, Math.floor(all.length / 110)), centres = S.teams(all.filter((_, i) => i % step === 0));
+  function finalize(state, S, keepCentres) {     // keepCentres: in live use the two kits are decided once
+    const all = []; for (const tr of state.tracks) all.push(...tr.colours); const step = Math.max(1, Math.floor(all.length / 110)), centres = keepCentres || S.teams(all.filter((_, i) => i % step === 0));
     let gk = null; const times = new Set(); for (const tr of state.tracks) for (const q of tr.samples) times.add(q.t);
     for (const tr of state.tracks) { tr.team = null; tr.gk = false; for (const q of tr.samples) q.team = centres && q.color ? (Math.min(colourGap(q.color, centres[0]), colourGap(q.color, centres[1])) < S.CFG.otherShirt ? S.nearer(q.color, centres) : null) : null;
       const col = median(tr.colours), gap = centres && col ? Math.min(colourGap(col, centres[0]), colourGap(col, centres[1])) : null; tr.team = gap !== null && gap < S.CFG.otherShirt ? S.nearer(col, centres) : null;
@@ -32,7 +32,6 @@
     if (gk) { gk.tr.gk = true; gk.tr.team = null; }
     state.centres = centres; return state;
   }
-  const HOLD = 0.6;
   /* the team of a track around time t: the vote of its kit colour within a second, so that a mix-up of two players in the linking does not last for the whole clip. The user's correction wins. */
   function teamAt(tr, t) {
     if (tr.fixed !== undefined) return tr.fixed; if (tr.gk) return null;
@@ -40,9 +39,9 @@
     if (n[0] + n[1] === 0 || none > 2 * (n[0] + n[1])) return tr.team; return n[0] > n[1] ? 0 : n[1] > n[0] ? 1 : tr.team;
   }
   function positionAt(tr, t) {
-    const s = tr.samples; if (t < s[0].t - HOLD || t > s[s.length - 1].t + HOLD) return null;
+    const s = tr.samples, H = CFG.hold; if (t < s[0].t - H || t > s[s.length - 1].t + H) return null;
     let i = 0; while (i < s.length - 1 && s[i + 1].t <= t) i++; const a = s[i], b = s[i + 1];
-    if (!b || t <= a.t) return a.p; if (b.t - a.t > 1.6) return t - a.t <= HOLD ? a.p : b.t - t <= HOLD ? b.p : null;
+    if (!b || t <= a.t) return a.p; if (b.t - a.t > Math.max(1.6, 2 * H)) return t - a.t <= H ? a.p : b.t - t <= H ? b.p : null;
     const f = (t - a.t) / (b.t - a.t); return [a.p[0] + (b.p[0] - a.p[0]) * f, a.p[1] + (b.p[1] - a.p[1]) * f];
   }
   /* The mapping at time t is interpolated between the two camera samples around it, in image space. null where the camera could not be followed. */

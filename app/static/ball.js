@@ -5,16 +5,22 @@
   // small grey copy for the camera motion
   function small(img, k) {
     const w = Math.floor(img.w / k), h = Math.floor(img.h / k), g = new Float32Array(w * h), d = img.data;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = 0; j < k; j += 2) for (let i = 0; i < k; i += 2) { const p = 4 * ((y * k + j) * img.w + x * k + i); s += d[p] + d[p + 1] + d[p + 2]; } g[y * w + x] = s; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let j = 0; j < k; j += 2) for (let i = 0; i < k; i += 2) { const p = 4 * ((y * k + j) * img.w + x * k + i); s += d[p] + d[p + 1] + d[p + 2]; n += 3; } g[y * w + x] = s / n; }
     return { g, w, h, k };
   }
   // shift (in image pixels) that maps the previous frame onto this one: the background dominates, so the best overall match is the camera
   function cameraShift(a, b, guess) {
-    const cost = (dx, dy) => { let s = 0, n = 0; for (let y = 10; y < a.h - 10; y += 3) for (let x = 10; x < a.w - 10; x += 3) { const u = x + dx, v = y + dy; if (u < 0 || v < 0 || u >= b.w || v >= b.h) continue; s += Math.min(120, Math.abs(a.g[y * a.w + x] - b.g[v * b.w + u])); n++; } return n ? s / n : 1e9; };
+    const cost = (dx, dy) => { let s = 0, n = 0; for (let y = 10; y < a.h - 10; y += 3) for (let x = 10; x < a.w - 10; x += 3) { const u = x + dx, v = y + dy; if (u < 0 || v < 0 || u >= b.w || v >= b.h) continue; s += Math.min(40, Math.abs(a.g[y * a.w + x] - b.g[v * b.w + u])); n++; } return n ? s / n : 1e9; };
     const gx = Math.round(guess[0] / a.k), gy = Math.round(guess[1] / a.k); let best = [gx, gy, cost(gx, gy)];
     for (const [r, st] of [[12, 3], [2, 1]]) { const [cx, cy] = best; for (let dy = cy - r; dy <= cy + r; dy += st) for (let dx = cx - r; dx <= cx + r; dx += st) { const c = cost(dx, dy); if (c < best[2]) best = [dx, dy, c]; } }
     const sub = (m, z, p) => { const d = m - 2 * z + p; return d > 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (m - p) / d)) : 0; };
     const [x, y, z] = best; return [(x + sub(cost(x - 1, y), z, cost(x + 1, y))) * a.k, (y + sub(cost(x, y - 1), z, cost(x, y + 1))) * a.k];
+  }
+  // how different two frames still are once the camera shift is removed: small while one shot goes on, large at a cut
+  function change(a, b, shift) {
+    const dx = Math.round(shift[0] / a.k), dy = Math.round(shift[1] / a.k); let s = 0, n = 0;
+    for (let y = 2; y < a.h - 2; y += 2) for (let x = 2; x < a.w - 2; x += 2) { const u = x + dx, v = y + dy; if (u < 0 || v < 0 || u >= b.w || v >= b.h) continue; s += Math.abs(a.g[y * a.w + x] - b.g[v * b.w + u]); n++; }
+    return n > 50 ? s / n : 255;
   }
   function patch(img, x, y, h) {
     const n = 2 * h + 1, out = new Float32Array(3 * n * n), d = img.data; let i = 0;
@@ -71,6 +77,6 @@
       shifts
     };
   }
-  const api = { create, cameraShift, small, CFG };
+  const api = { create, cameraShift, change, small, CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSBall = api;
 })(typeof window !== 'undefined' ? window : globalThis);

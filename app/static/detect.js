@@ -15,10 +15,13 @@
     if (session) return session;
     if (!loading) loading = (async () => {
       onStatus && onStatus('טוען את מנוע הזיהוי...');
-      if (!root.ort) await loadScript(CFG.ortBase + 'ort.min.js');
-      root.ort.env.wasm.wasmPaths = CFG.ortBase; root.ort.env.wasm.numThreads = 1;
+      const gpu = !!(root.navigator && root.navigator.gpu) && !!CFG.preferGpu;
+      if (!root.ort) await loadScript(CFG.ortBase + (gpu ? 'ort.webgpu.min.js' : 'ort.min.js'));
+      root.ort.env.wasm.wasmPaths = CFG.ortBase; root.ort.env.wasm.numThreads = root.crossOriginIsolated ? Math.min(6, (root.navigator.hardwareConcurrency || 4)) : 1;     // several cores only when server.py sends the isolation headers
       onStatus && onStatus('מוריד את מודל הזיהוי (36 MB, פעם אחת)...');
-      session = await root.ort.InferenceSession.create(CFG.modelUrl, { executionProviders: ['wasm'] });
+      if (CFG.worker && !gpu && /^https?:/.test(root.location ? root.location.protocol : '')) root.ort.env.wasm.proxy = true;     // not possible for a page opened from a file
+      try { session = await root.ort.InferenceSession.create(CFG.modelUrl, { executionProviders: gpu ? ['webgpu', 'wasm'] : ['wasm'] }); CFG.backend = gpu ? 'webgpu' : 'wasm'; }
+      catch (e) { if (!gpu) throw e; session = await root.ort.InferenceSession.create(CFG.modelUrl, { executionProviders: ['wasm'] }); CFG.backend = 'wasm'; }
       grid = makeGrid(); onStatus && onStatus('מודל הזיהוי מוכן'); return session;
     })().catch(e => { loading = null; throw e; });
     return loading;
@@ -53,5 +56,5 @@
     const w = b[2] - b[0], h = b[3] - b[1], lying = w > 1.2 * h;
     return { foot: lying ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, b[3]], box: b, lying, score: b[4] };
   }
-  root.DSDetect = { snapToFeet, detectAround, load };
+  root.DSDetect = { snapToFeet, detectAround, load, config: CFG };
 })(typeof window !== 'undefined' ? window : globalThis);

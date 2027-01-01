@@ -69,6 +69,10 @@ Working instructions for the next improvements of the Decision Score app. The fi
 
 ## Stage 4: real time (live broadcast or phone camera)
 
+**Status:** first version in `static/live.html` + `static/live-engine.js`. Camera cuts and non-play frames are already handled (part of stage 5). No automatic ball detection, so a tap is needed after every cut.
+
+**Overlay on a broadcast (the user wants the design to allow it):** a web page cannot draw over another app or a TV. Possible routes: (a) show a captured tab or window inside our page with the drawings (built; protected streams usually capture as black); (b) a browser extension that draws over a web video player, reusing `live-engine.js` (not built; protected streams would not let it read the picture); (c) a phone camera pointed at the TV, with the drawings on the phone (built as the camera source, not tried on a TV).
+
 **Goal.** Overlay the best option on a live match or on the phone camera view.
 
 - Same show/hide button while running.
@@ -89,6 +93,13 @@ Working instructions for the next improvements of the Decision Score app. The fi
 - Calibrate again after every cut.
 
 **Done when (proposed):** no overlay on non-play frames in the test clips, and direction is right after each change of possession.
+
+## Stage 6: distribution and marketing (added by the user; not started)
+
+- A product name.
+- How to distribute it (public site, installable web app, app stores).
+- How to earn from it: the user's current idea is advertising, later perhaps a subscription if it catches on.
+- To settle first, because they can block commercial use: the licence of the data the scoring models were fitted on (StatsBomb open data), the licences of the detector weights and of anything else shipped, and the rights to broadcast footage that users analyse.
 
 ## Open questions for the user
 

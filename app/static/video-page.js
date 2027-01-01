@@ -6,7 +6,7 @@
   let ball = [];   // [{t, x, y (pixels of the analysed frame), p (pitch metres), lost}]
   const BALL_STEP = 0.08;
   const seek = t => new Promise(res => { if (Math.abs(vid.currentTime - t) < 1e-3 && vid.readyState >= 2) return res(); vid.addEventListener('seeked', () => res(), { once: true }); vid.currentTime = t; });
-  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; keys = []; ball = []; memo.clear(); vid.src = URL.createObjectURL(f); vid.onloadeddata = () => { cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
+  $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; keys = []; ball = []; memo.clear(); vid.src = URL.createObjectURL(f); vid.onloadeddata = async () => { if (!isFinite(vid.duration)) { await seek(1e7); } cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
 
   async function analyse() {
     const from = Math.max(0, Math.min(+$('from').value, vid.duration - 0.5)), len = Math.max(1, Math.min(30, +$('len').value || 10)), to = Math.min(vid.duration - 0.05, from + len);
@@ -114,5 +114,7 @@
     else if (tool === 'out') { best.fixed = 'out'; best.gk = false; }
     else { const id = DSVideo.carrierAt(keys, t), me = id !== null ? A.state.tracks[id] : null; if (!me) { stat('קבעו קודם את מחזיק הכדור.'); return; } const mine = DSVideo.teamAt(me, t); best.gk = false; best.fixed = tool === 'mate' ? mine : 1 - mine; }
     changed(); });
+  // a recording handed over by the live page
+  if (location.hash === '#recording') { const q = indexedDB.open('ds', 1); q.onupgradeneeded = () => q.result.createObjectStore('rec'); q.onsuccess = () => { const r = q.result.transaction('rec').objectStore('rec').get('last'); r.onsuccess = () => { if (!r.result) { stat('לא נמצאה הקלטה שמורה.'); return; } const dt = new DataTransfer(); dt.items.add(new File([r.result], 'recording', { type: r.result.type })); $('file').files = dt.files; $('file').dispatchEvent(new Event('change')); }; }; }
   window.DSVideoPage = { state: () => A, keys: () => keys, ball: () => ball, decide: t => decide(t) };
 })();
