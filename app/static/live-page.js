@@ -63,7 +63,7 @@
     v.textContent = (d.away ? 'תוקפים לשער שמחוץ לתמונה. ' : d.known ? '' : 'כיוון ההתקפה עוד לא ידוע: מניחים שתוקפים לשער שבתמונה. ') + (d.res.options.length ? 'לחצו על שורה כדי לצייר אותה.' : d.res.zone === 'attacking' ? 'אין אפשרות מעל הסף 26.' : 'אין אפשרות שמשנה משמעותית: מחוץ לשליש ההתקפי זה רגיל.'); tb.hidden = !d.res.options.length;
     d.res.options.forEach((o, i) => { const tr = document.createElement('tr'); tr.className = picked.has(key(o)) ? 'sel' : ''; tr.innerHTML = `<td>${i + 1}</td><td>${o.kind === 'shot' ? 'בעיטה' : 'מסירה ' + o.dist_m.toFixed(0) + " מ'"}</td><td><span class="sc">${o.score}</span></td><td>${o.q.toFixed(3)}</td>`;
       tr.onclick = () => { const k = key(o); picked.has(k) ? picked.delete(k) : picked.add(k); tr.classList.toggle('sel'); }; body.appendChild(tr); });
-    if (d.space) $('space').textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}`;
+    if (d.space && d.space.score >= 26) $('space').textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}`;
   }
   function draw(s) {
     ctx.putImageData(new ImageData(s.img.data, s.img.w, s.img.h), 0, 0); const u = cv.width / 900, b = E.ball();

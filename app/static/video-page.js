@@ -8,7 +8,19 @@
   const stat = t => { $('stat').textContent = t; };
   let ball = [];   // [{t, x, y (pixels of the analysed frame), p (pitch metres), lost}]
   const BALL_STEP = 0.08;
+  // opened straight from a file the browser gives the detector one core only; the local server lets it use several
+  if (location.protocol === 'file:') $('stat').textContent = 'טיפ: להרצה דרך python app/server.py הניתוח מהיר בערך פי 2.';
   const seek = t => new Promise(res => { if (Math.abs(vid.currentTime - t) < 1e-3 && vid.readyState >= 2) return res(); vid.addEventListener('seeked', () => res(), { once: true }); vid.currentTime = t; });
+  /* The next frames of a clip are far cheaper to reach by playing to them than by seeking (a seek decodes again from the last key frame): play until the wanted time, pause,
+     and copy the picture at once. Falls back to seeking when the browser cannot, when the jump is long, or when no frame arrives (a hidden tab). */
+  function frameAt(t, g, w, h) {
+    const take = () => g.drawImage(vid, 0, 0, w, h), jump = () => seek(t).then(take), ahead = t - vid.currentTime;
+    if (!vid.requestVideoFrameCallback || ahead <= 0.001 || ahead > 0.5 || vid.ended) return jump();
+    return new Promise(res => { let done = false; const finish = p => { if (!done) { done = true; clearTimeout(timer); vid.pause(); res(p); } };
+      const timer = setTimeout(() => finish(jump()), 1500);
+      const frame = (now, m) => { if (done) return; if (m.mediaTime >= t - 0.021) { take(); finish(); } else vid.requestVideoFrameCallback(frame); };
+      vid.requestVideoFrameCallback(frame); vid.play().catch(() => finish(jump())); });
+  }
   $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; A = null; ball = []; memo.clear(); vid.onerror = () => { $('go').disabled = true; stat('הדפדפן לא מצליח לפתוח את הקובץ. ייתכן שהקידוד לא נתמך (למשל HEVC מאייפון): המירו ל-MP4 בקידוד H.264.'); }; vid.src = URL.createObjectURL(f); vid.onloadeddata = async () => { if (!isFinite(vid.duration)) { await seek(1e7); } cv.width = Math.min(1280, vid.videoWidth); cv.height = Math.round(vid.videoHeight * cv.width / vid.videoWidth); $('go').disabled = false; stat(`${vid.duration.toFixed(1)} שניות. בחרו קטע ולחצו "נתח".`); seek(Math.min(+$('from').value, vid.duration)).then(draw); }; };
 
   const shotOf = (shots, t) => { let s = shots[0]; for (const x of shots) if (x.from <= t + 1e-6) s = x; return s; };
@@ -54,7 +66,7 @@
     busy = true; vid.pause(); const bar = $('prog'); bar.hidden = false;
     try {
       const off = document.createElement('canvas'); off.width = A.W; off.height = A.H; const g = off.getContext('2d', { willReadFrequently: true });
-      const grab = async t => { await seek(t); g.drawImage(vid, 0, 0, A.W, A.H); return { data: g.getImageData(0, 0, A.W, A.H).data, w: A.W, h: A.H }; };
+      const grab = async t => { await frameAt(t, g, A.W, A.H); return { data: g.getImageData(0, 0, A.W, A.H).data, w: A.W, h: A.H }; };
       const shot = shotAt(t0), next = A.shots[A.shots.indexOf(shot) + 1], end = next ? next.from - STEP : A.to;     // the ball is followed to the end of the shot
       const net = await DSDetect.ballNet().catch(() => null);     // without it the tracker still works, less well
       const heat = async img => { if (!net) return null; const input = DSBall.netInput(img), o = await net.run({ x: new window.ort.Tensor('float32', input.data, [1, 9, input.h, input.w]) }); return DSBall.heatMap(o.heat.data, input, img); };
@@ -112,10 +124,10 @@
     v.textContent = way + (d.res.options.length ? `${d.res.options.length} אפשרויות מעל הסף 26. לחצו על שורה כדי לצייר אותה.` : (d.res.zone === 'attacking' ? 'אין אפשרות מעל הסף 26.' : 'אין אפשרות שמשנה משמעותית: מחוץ לשליש ההתקפי זה רגיל, כל הציונים קרובים ל-25.')); tb.hidden = !d.res.options.length;
     d.res.options.forEach((o, i) => { const tr = document.createElement('tr'); tr.className = picked.has(key(o)) ? 'sel' : ''; tr.innerHTML = `<td>${i + 1}</td><td>${o.kind === 'shot' ? 'בעיטה' : 'מסירה ' + o.dist_m.toFixed(0) + " מ'"}</td><td><span class="sc">${o.score}</span></td><td>${o.q.toFixed(3)}</td>`;
       tr.onclick = () => { const k = key(o); picked.has(k) ? picked.delete(k) : picked.add(k); tr.classList.toggle('sel'); draw(); }; body.appendChild(tr); });
-    if (d.space) sp.textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}, סיכוי לקבל ${Math.round(d.space.p * 100)}%`;
+    if (d.space && d.space.score >= 26) sp.textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}, סיכוי לקבל ${Math.round(d.space.p * 100)}%`;
   }
-  function loop() { if (!vid.paused) { if (A && vid.currentTime >= A.to) vid.pause(); draw(); requestAnimationFrame(loop); } }
-  vid.addEventListener('play', () => { $('play').textContent = '⏸ עצור'; loop(); }); vid.addEventListener('pause', () => { $('play').textContent = '▶ נגן'; shown = undefined; draw(); }); vid.addEventListener('seeked', () => { if (!busy) draw(); });
+  function loop() { if (!vid.paused && !busy) { if (A && vid.currentTime >= A.to) vid.pause(); draw(); requestAnimationFrame(loop); } }
+  vid.addEventListener('play', () => { if (busy) return; $('play').textContent = '⏸ עצור'; loop(); }); vid.addEventListener('pause', () => { if (busy) return; $('play').textContent = '▶ נגן'; shown = undefined; draw(); }); vid.addEventListener('seeked', () => { if (!busy) draw(); });
   $('play').onclick = () => { if (!A) return; if (vid.paused) { if (vid.currentTime >= A.to - 0.1 || vid.currentTime < A.from) vid.currentTime = A.from; vid.play(); } else vid.pause(); };
   const step = d => { if (!A) return; vid.pause(); vid.currentTime = Math.max(A.from, Math.min(A.to, vid.currentTime + d)); };
   $('back').onclick = () => step(-0.4); $('fwd').onclick = () => step(0.4); $('scrub').oninput = e => { vid.pause(); vid.currentTime = +e.target.value; };
