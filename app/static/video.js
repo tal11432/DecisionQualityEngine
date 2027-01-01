@@ -5,7 +5,7 @@
   // greedy linking in pitch metres around where each player is heading; the kit colour keeps neighbours of the other team apart
   const colourGap = (a, b) => { if (!a || !b) return 0; let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s * 3 / a.length); };
   const median = list => list.length ? list[0].map((_, q) => { const a = list.map(c => c[q]).sort((x, y) => x - y); return a[a.length >> 1]; }) : null;
-  const CFG = { hold: 0.6, maxGap: 1.6, gate: 0.9, drift: 1.6, colourWeight: 0.012 };
+  const CFG = { hold: 0.3, maxGap: 1.6, gate: 0.9, drift: 1.6, colourWeight: 0.012 };
   /* dets: {p: pitch metres, f: foot in image pixels, h: box height in pixels, color, down}. `toImage(p)` projects into the CURRENT frame, which removes the camera motion;
      distances are measured in units of the player's height, so far and near players are treated alike (far ones jitter by metres on the pitch but only by pixels in the picture). */
   function link(state, t, dets, toImage) {

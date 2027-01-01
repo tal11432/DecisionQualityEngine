@@ -4,3 +4,14 @@ eval_decision.js (carrier and attack direction given): same best option about 35
 eval_carrier.js (one tap on the ball, new tap after 0.4 s of error; carrier from the tracked ball): of 56 moments right player 43, wrong player 3, no player 10.
   With NO tap (ball path over the whole clip): right player 35, wrong 4, none 17.
   With the annotated ball instead of the tracked one: 41 / 3 / 12. The carrier rule, not the ball tracker, is what leaves moments without a player.
+
+Update, 20 clips (13 as above + 7 fetched later), 2027-01-02:
+  The evaluator had linked players across camera re-fits that turn the pitch round (the video page starts a new shot there); fixed, most "lost over 10 points" cases were that artefact.
+  How long a track that is not detected stays on the pitch (video.js hold): 0.6 s -> 0.3 s.
+                                                          0.6 s        0.3 s
+  same best option                                       52 of 91     52 of 91
+  advice lost over 10 points                              2 of 78      0 of 76
+  people shown that no annotated person is near (3 m)    177 of 1106   78 of 971
+  annotated people not shown                             115 of 1044  151 of 1044
+  carrier right / wrong / none, no tap                   57/5/29      58/5/28
+  carrier right / wrong / none, one tap                  69/3/19      71/3/17
