@@ -29,7 +29,7 @@ async function* frames(dir, n, vf) { const p = spawn('ffmpeg', ['-v', 'error', '
     let truth = '';
     if (lab) { const mx = lab[0].filter(g => g.pitch && g.role === 'player').map(g => g.pitch[0]).sort((a, b) => a - b), view = mx[mx.length >> 1] > 0 ? 'right' : 'left';
       const d = e.match.centres ? V.defenderOf(e.match, view === 'left' ? 'left' : 'right') : null, kit = t => { const ks = []; for (const g of lab[0]) if (g.role === 'player' && g.team === t) ks.push(g); return ks; };
-      truth = `; defending team found ${d === null ? 'no' : 'yes'}, votes ${JSON.stringify(e.match.votes)}; direction right ${dirs.right}, wrong ${dirs.wrong} (${[...dirs.notes].join('; ')})`; e.match = V.newMatch(); }
+      truth = `; defending team found ${d === null ? 'no' : 'yes'}, evidence ${e.match.evidence.toFixed(1)}; direction right ${dirs.right}, wrong ${dirs.wrong} (${[...dirs.notes].join('; ')})`; e.match = V.newMatch(); }
     console.log(`${name}: cuts seen ${e.cuts - cutsBefore}; analyses ${JSON.stringify(seen)}; with a recommendation ${shown}; ball right ${ballAll ? Math.round(100 * ballOk / ballAll) + '%' : '-'}; recommendation left on screen at the end: ${e.overlay(n / 25) ? 'yes' : 'no'}${truth}`);
   }
 })();

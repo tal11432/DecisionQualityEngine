@@ -39,7 +39,7 @@
       match.centres = DSSquad.stableTeams(shots.map(sh => sh.state.tracks.map(tr => tr.colours).flat()).flat(), null);
       // votes on who defends which goal
       for (const sh of shots) { DSVideo.finalize(sh.state, DSSquad, match.centres);
-        for (const c of cams) { if (!c.toImage || shotOf(shots, c.t) !== sh) continue; const now = []; let gk = null; for (const tr of sh.state.tracks) { const q = tr.samples.find(q => Math.abs(q.t - c.t) < 1e-6); if (q) { now.push(q); if (tr.gk) gk = q.p; } } DSVideo.voteDefender(match, now, DSVideo.goalSide(c.toImage, DSPitch.proj), gk); } }
+        for (const c of cams) { if (!c.toImage || shotOf(shots, c.t) !== sh) continue; const now = []; let gk = null; for (const tr of sh.state.tracks) { const q = tr.samples.find(q => Math.abs(q.t - c.t) < 1e-6); if (q) { now.push(q); if (tr.gk) gk = q.p; } } DSVideo.voteDefender(match, now, DSVideo.goalSide(c.toImage, DSPitch.proj), gk, c.t); } }
       A = { from, to, cams, shots, match, k: cv.width / W, W, H };
       const lost = cams.filter(c => !c.toImage).length; $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
       stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים; בכל שוט הקישו מחדש על הכדור)` : ''}. בחרו "הכדור" והקישו עליו.${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);

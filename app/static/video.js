@@ -81,23 +81,33 @@
     return scene;
   }
   /* ---- broadcast footage (roadmap stage 5) ---- */
-  // what is kept for a whole match, across camera shots: the two kit colours and which team was seen defending the goal on each side
-  const newMatch = () => ({ centres: null, votes: [0, 0] });          // votes[0]: team 0 defends the left goal (team 1 the right one); votes[1]: the other way round
+  // what is kept for a whole match, across camera shots: the two kit colours and the evidence on which team defends which goal (positive: team 0 defends the left one)
+  const newMatch = () => ({ centres: null, evidence: 0, last: -Infinity });
   // which side of the picture the goal of the current view is on
   const goalSide = (toImage, proj) => proj(toImage, 105, 34)[0] < proj(toImage, 80, 34)[0] ? 'left' : 'right';
-  /* One frame's vote on the defending team, only when the camera is clearly on this half. With the keeper found: the team whose three outfield players are nearest to him
-     (91% / 79% of annotated frames on two groups of sequences). Without him: nearest to the goal line, ignoring wide players such as a corner taker (87% / 75%).
-     players: [{p: pitch metres, team: 0|1|null}], keeper: pitch metres or null */
-  function voteDefender(match, players, side, keeper) {
-    const xs = players.map(q => q.p[0]).sort((a, b) => a - b); if (xs.length < 8 || xs[xs.length >> 1] < 72.5) return;
-    const gap = keeper ? p => Math.hypot(p[0] - keeper[0], p[1] - keeper[1]) : p => Math.abs(105 - p[0]);
-    const near = [0, 1].map(t => players.filter(q => q.team === t && (keeper || Math.abs(q.p[1] - 34) <= 20)).map(q => gap(q.p)).sort((a, b) => a - b)); if (near[0].length < 3 || near[1].length < 3) return;
-    const m = a => (a[0] + a[1] + a[2]) / 3, defender = m(near[0]) < m(near[1]) ? 0 : 1;
-    match.votes[(defender === 0) === (side === 'left') ? 0 : 1]++;
+  /* How strongly one wide view of a half says that team 0 (rather than team 1) is the one defending it: a logistic fit on annotated frames with noise added to positions and teams
+     (stage0/fit_direction.py). players: [{p: pitch metres, team: 0|1|null}], keeper: pitch metres or null. null when the view says nothing. */
+  const DIR_W = [-0.00061, -0.171381, 0.000406, 0.026683, 0.007344, -0.205549, -0.152814, -0.158065, -0.222951, 0.082388, -0.070453, 0.023759];
+  function defendLogit(players, keeper) {
+    const xs = players.map(q => q.p[0]).sort((a, b) => a - b); if (xs.length < 8 || xs[xs.length >> 1] < 72.5) return null;
+    const mean = a => a.reduce((s, v) => s + v, 0) / a.length, up = a => a.sort((x, y) => x - y), med = a => a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
+    const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
+    const feats = team => { const q = players.filter(p => p.team === team).map(p => [105 - p.p[0], p.p[1] - 34, p.p]); if (q.length < 3) return null;
+      const d = up(q.map(v => v[0])); let c = up(q.filter(v => Math.abs(v[1]) <= 20).map(v => v[0])); if (c.length < 2) c = d;
+      const g = keeper ? up(q.map(v => Math.hypot(v[2][0] - keeper[0], v[2][1] - keeper[1]))) : null;
+      return [mean(d.slice(0, 3)), mean(d), med(d), mean(c.slice(0, 3)), d[0], -d.filter(v => v < 16.5).length, sd(q.map(v => v[1])), sd(d), g ? mean(g.slice(0, 3)) : 0, g ? g[0] : 0, mean(d.slice(0, 4)), mean(d.slice(-3))]; };
+    const a = feats(0), b = feats(1); return a && b ? DIR_W.reduce((s, w, i) => s + w * (a[i] - b[i]), 0) : null;
+  }
+  // one view adds to the evidence, at most about once a second (neighbouring frames say the same thing twice) and never more than 3 at a time
+  function voteDefender(match, players, side, keeper, t) {
+    if (t !== undefined && Math.abs(t - match.last) < 0.9) return;
+    const z = defendLogit(players, keeper); if (z === null) return;
+    if (t !== undefined) match.last = t;
+    match.evidence += Math.max(-3, Math.min(3, z)) * (side === 'left' ? 1 : -1);
   }
   function defenderOf(match, side) {
-    const [a, b] = match.votes; if (a + b < 6 || Math.max(a, b) < 0.8 * (a + b)) return null;     // a wrong flip ruins the advice: ask for a clear majority
-    const leftDefender = a > b ? 0 : 1; return side === 'left' ? leftDefender : 1 - leftDefender;
+    if (Math.abs(match.evidence) < 6) return null;      // on held-out annotations: decided in 29 of 35 sequences, right in 93% of those
+    const leftDefender = match.evidence > 0 ? 0 : 1; return side === 'left' ? leftDefender : 1 - leftDefender;
   }
   /* Is the carrier's team attacking the goal in view? mode: 'seen' / 'unseen' set by the user, or 'auto'. Unknown counts as 'seen' (the attack the camera shows), and says so. */
   function direction(match, side, carrierTeam, mode) {
@@ -112,6 +122,6 @@
   const notPlay = img => grassShare(img) < 0.2;
   // a close-up: the people in the picture are far too big for a match view
   function closeUp(players, h) { const s = players.map(p => p.box[3] - p.box[1]).sort((a, b) => a - b); return s.length > 0 && s[s.length >> 1] > 0.3 * h; }
-  const api = { newMatch, goalSide, voteDefender, defenderOf, direction, turn, flip, grassShare, notPlay, closeUp, CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
+  const api = { newMatch, goalSide, defendLogit, voteDefender, defenderOf, direction, turn, flip, grassShare, notPlay, closeUp, CFG, BALL, link, finalize, teamAt, carriersFromBall, positionAt, imagePoint, carrierAt, setCarrier, sceneAt, SB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSVideo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

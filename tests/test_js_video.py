@@ -42,13 +42,14 @@ def test_attack_direction_and_non_play():
     const V = require(process.argv[1] + '/video.js');
     const m = V.newMatch(), pl = (x, team) => ({ p: [x, 30], team });
     const frame = [pl(103, 1), pl(100, 1), pl(96, 1), pl(90, 1), pl(92, 0), pl(88, 0), pl(85, 0), pl(80, 0)];
-    for (let i = 0; i < 6; i++) V.voteDefender(m, frame, 'right');
+    for (let i = 0; i < 6; i++) V.voteDefender(m, frame, 'right', null, i);
     const scene = { carrier: [100, 20], teammates: [[90, 40]], opponents: [[70, 40]], keeper: [119, 40] }, away = V.turn(scene);
     const img = (r, g, b) => { const d = new Uint8ClampedArray(64 * 64 * 4); for (let i = 0; i < 64 * 64; i++) d.set([r, g, b, 255], 4 * i); return { data: d, w: 64, h: 64 }; };
-    console.log(JSON.stringify({ right: V.defenderOf(m, 'right'), left: V.defenderOf(m, 'left'), attacker: V.direction(m, 'right', 0, 'auto').away, defender: V.direction(m, 'right', 1, 'auto').away, forced: V.direction(m, 'right', 1, 'seen').away,
+    console.log(JSON.stringify({ right: V.defenderOf(m, 'right'), z: V.defendLogit([{"p": [81.98614917147073, 28.856666438101897], "team": 0}, {"p": [83.22299915296331, 34.79353032549313], "team": 0}, {"p": [86.81271803656679, 31.350581261017698], "team": 1}, {"p": [106.9539093356302, 0.7927637972791075], "team": 0}, {"p": [88.52826077010621, 37.22075607394284], "team": 0}, {"p": [89.4208468740287, 37.085503291778636], "team": 1}, {"p": [94.04225273792918, 32.916545500065894], "team": 0}, {"p": [94.62283942944782, 33.196230580300266], "team": 1}, {"p": [99.42268614833255, 32.073953032414934], "team": 1}, {"p": [102.863715143571, 30.5094852945583], "team": 1}, {"p": [104.36648487525488, 29.851549875943626], "team": 1}, {"p": [102.02198997638372, 32.51413209701506], "team": 1}, {"p": [101.2377021079503, 33.69290537212913], "team": 0}, {"p": [102.53804602590013, 32.27885104557569], "team": 0}, {"p": [101.82941432737287, 33.53200406448029], "team": 1}, {"p": [102.10479162432962, 33.572493159536975], "team": 0}, {"p": [102.43658950121875, 33.71939857672271], "team": 1}], [103.30502672593599, 33.34307741144645]), left: V.defenderOf(m, 'left'), attacker: V.direction(m, 'right', 0, 'auto').away, defender: V.direction(m, 'right', 1, 'auto').away, forced: V.direction(m, 'right', 1, 'seen').away,
       none: V.direction(V.newMatch(), 'right', 1, 'auto').known, carrier: away.carrier, mates: away.teammates.length, keeper: away.keeper, grass: V.notPlay(img(60, 130, 50)), crowd: V.notPlay(img(120, 110, 120)), big: V.closeUp([{ box: [0, 0, 100, 400] }], 720) }));
     """
     r = json.loads(subprocess.run(["node", "-e", js, STATIC], capture_output=True, text=True, check=True).stdout)
     assert (r["right"], r["left"], r["attacker"], r["defender"], r["forced"], r["none"]) == (1, 0, False, True, False, False)
+    assert abs(r["z"] - (-2.633876447520181)) < 0.01      # same number as the python fit
     assert r["carrier"] == [20, 60] and r["mates"] == 2 and r["keeper"] is None
     assert (r["grass"], r["crowd"], r["big"]) == (False, True, True)

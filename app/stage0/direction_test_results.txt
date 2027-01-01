@@ -1,13 +1,19 @@
-Rules for the team defending the goal in view (stage0/eval_direction.py and the keeper variant), one frame per second, 30 sequences per split:
-valid
-  3 nearest, all                         frames 82% of 488   sequences 25/28
-  keeper team via 3 nearest to keeper    frames 91% of 398   sequences 26/28
-  3 nearest, central 40 m                frames 87% of 452   sequences 24/27
-  mean, central 40 m                     frames 81% of 452   sequences 23/27
-  3 nearest, central 30 m                frames 85% of 424   sequences 24/25
-test
-  3 nearest, all                         frames 73% of 388   sequences 22/26
-  3 nearest, central 40 m                frames 75% of 372   sequences 23/26
-  3 nearest, central 30 m                frames 76% of 344   sequences 20/24
-  mean, central 40 m                     frames 66% of 372   sequences 21/26
-  keeper team via 3 nearest to keeper    frames 79% of 335   sequences 20/23
+Rules for the defending team, one frame per second (train 50 / valid 40 / test 40 sequences), with 1 m position noise and 12% wrong teams:
+train 795 valid 621 test 508
+current-like near3   valid frames 0.681 seq 34/38
+gk3+near3c           valid frames 0.758 seq 36/38
+all                  valid frames 0.815 seq 36/38
+no gk                valid frames 0.805 seq 36/38
+compact              valid frames 0.784 seq 34/38
+--- held out (test), same noise
+near3                frames 0.650 seq 32/35
+gk3+near3c           frames 0.719 seq 33/35
+all                  frames 0.750 seq 32/35
+no gk                frames 0.764 seq 32/35
+tool rule frames 0.709
+all, only |logodds|>1: covers 0.63, right 0.844
+all, only |logodds|>2: covers 0.34, right 0.879
+decide when accumulated |logodds|>=3: 32/35 sequences decided, 0.938 right
+decide when accumulated |logodds|>=6: 29/35 sequences decided, 0.931 right
+decide when accumulated |logodds|>=10: 24/35 sequences decided, 0.958 right
+weights {'near3': np.float64(-0.0006), 'mean': np.float64(-0.1714), 'median': np.float64(0.0004), 'near3c': np.float64(0.0267), 'nearest': np.float64(0.0073), 'box': np.float64(-0.2055), 'sdy': np.float64(-0.1528), 'sdd': np.float64(-0.1581), 'gk3': np.float64(-0.223), 'gk1': np.float64(0.0824), 'back4': np.float64(-0.0705), 'far3': np.float64(0.0238)}

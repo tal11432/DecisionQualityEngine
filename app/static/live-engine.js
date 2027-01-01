@@ -42,7 +42,7 @@
       V.finalize(mine.state, S, e.match.centres);
       const side = V.goalSide(cam.toImage, P.proj);
       const now = mine.state.tracks.map(tr => [tr, tr.samples[tr.samples.length - 1]]).filter(x => x[1].t === at), gk = now.find(x => x[0].gk);
-      if (e.match.centres) V.voteDefender(e.match, now.map(x => x[1]), side, gk ? gk[1].p : null);
+      if (e.match.centres) V.voteDefender(e.match, now.map(x => x[1]), side, gk ? gk[1].p : null, at);
       mine.side = side;
       decide(mine, at, cam, moved);
     };
