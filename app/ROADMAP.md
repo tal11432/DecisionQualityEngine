@@ -110,3 +110,5 @@ Working instructions for the next improvements of the Decision Score app. The fi
 1. Which matters more: laptop or phone?
 2. Is publishing the app as a public site acceptable?
 3. Can you supply the test screenshots and clips of stage 0?
+
+Note for stage 6: the ball detector (static/ball_net.*) is trained on SoccerNet broadcast frames. Whether such weights may be used commercially has to be checked, like the StatsBomb terms.

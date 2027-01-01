@@ -55,8 +55,10 @@
       const off = document.createElement('canvas'); off.width = A.W; off.height = A.H; const g = off.getContext('2d', { willReadFrequently: true });
       const grab = async t => { await seek(t); g.drawImage(vid, 0, 0, A.W, A.H); return { data: g.getImageData(0, 0, A.W, A.H).data, w: A.W, h: A.H }; };
       const shot = shotAt(t0), next = A.shots[A.shots.indexOf(shot) + 1], end = next ? next.from - STEP : A.to;     // the ball is followed to the end of the shot
+      const net = await DSDetect.ballNet().catch(() => null);     // without it the tracker still works, less well
+      const heat = async img => { if (!net) return null; const input = DSBall.netInput(img), o = await net.run({ x: new window.ort.Tensor('float32', input.data, [1, 9, input.h, input.w]) }); return DSBall.heatMap(o.heat.data, input, img); };
       const tr = DSBall.create(await grab(t0), x, y), n = Math.max(1, Math.floor((end - t0) / BALL_STEP)); let done = 0;
-      for (let i = 1; i <= n; i++) { tr.step(await grab(t0 + i * BALL_STEP)); done = i; bar.value = i / n; if (i % 5 === 0) { stat(`עוקב אחרי הכדור ${i}/${n}...`); await new Promise(r => setTimeout(r, 0)); } }
+      for (let i = 1; i <= n; i++) { const img = await grab(t0 + i * BALL_STEP); tr.step(img, await heat(img)); done = i; bar.value = i / n; if (i % 5 === 0) { stat(`עוקב אחרי הכדור ${i}/${n}...`); await new Promise(r => setTimeout(r, 0)); } }
       const track = tr.path().map((q, i) => { const t = t0 + i * BALL_STEP; let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; const m = c.toPitch && DSPitch.proj(c.toPitch, q.x, q.y); return { t, x: q.x, y: q.y, p: m ? [m[0], m[1]] : [0, 0], lost: q.lost > 0 || !m }; });
       ball = ball.filter(b => b.t < t0 - 1e-6).concat(track);
       const auto = DSVideo.carriersFromBall(shot.state, track);

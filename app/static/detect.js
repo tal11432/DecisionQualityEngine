@@ -26,6 +26,15 @@
     })().catch(e => { loading = null; throw e; });
     return loading;
   }
+  // the ball detector trained for this project (ball_net.js holds it as text); the runtime comes with the person detector
+  let ballSession = null;
+  async function ballNet(onStatus) {
+    if (ballSession) return ballSession;
+    if (!root.DS_BALL_NET) return null;
+    await load(onStatus);
+    const bytes = Uint8Array.from(root.atob(root.DS_BALL_NET), c => c.charCodeAt(0));
+    return (ballSession = await root.ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] }));
+  }
   function iou(a, b) {
     const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), x2 = Math.min(a[2], b[2]), y2 = Math.min(a[3], b[3]), inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
     return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter + 1e-9);
@@ -56,5 +65,5 @@
     const w = b[2] - b[0], h = b[3] - b[1], lying = w > 1.2 * h;
     return { foot: lying ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, b[3]], box: b, lying, score: b[4] };
   }
-  root.DSDetect = { snapToFeet, detectAround, load, config: CFG };
+  root.DSDetect = { snapToFeet, detectAround, load, ballNet, config: CFG };
 })(typeof window !== 'undefined' ? window : globalThis);

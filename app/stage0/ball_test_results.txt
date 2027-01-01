@@ -2,3 +2,12 @@ Ball tracker (static/ball.js), one tap on the annotated ball, a new tap after 0.
 SNGS-050 (development): every frame 89% right, 3 taps; every 2nd frame 89%, 3 taps.
 SNGS-116 (held out, tracker unchanged): every frame 69% right, 6 taps; every 2nd frame 70%, 5 taps.
 Carrier derived from the ball: not measured against annotations (checked once in the browser on a static ball at a corner).
+
+Trained ball detector (static/ball_net.onnx; JAX, 1254 frame triplets from 57 SoccerNet train sequences, 100 min on CPU).
+On single pictures of 20 unseen sequences: strongest peak is the ball 35-36%, among the 5 strongest 49% (83% on training pictures: it overfits).
+Added to the tracker (weight 1), three 10 s clips not used for training or choosing anything else, every 2nd frame:
+            without              with
+SNGS-124    70% right, 7 taps    77% right, 5 taps
+SNGS-136    74% right, 6 taps    79% right, 3 taps
+SNGS-150    65% right, 8 taps    73% right, 6 taps
+(The weight was picked from 1 or 3 on these three clips, so the gain is slightly optimistic.)

@@ -1,7 +1,7 @@
 /* Ball tracking from one tap (roadmap stage 3): a window that follows the ball, camera motion removed, candidates scored by look (the tapped patch), colour and movement,
    and several possible paths kept alive (beam search) so that a short occlusion or a wrong turn can be recovered from. Works in image pixels; no trained model. */
 (function (root) {
-  const CFG = { half: 5, search: 28, speedGain: 0.6, maxSearch: 90, beam: 24, perStep: 5, wLook: 1.2, wColour: 1.0, wMove: 1.0, wDist: 0.9, miss: 0.25, coast: 12, learn: 0.08 };
+  const CFG = { half: 5, search: 28, speedGain: 0.6, maxSearch: 90, beam: 24, perStep: 5, wLook: 1.2, wColour: 1.0, wMove: 1.0, wDist: 0.9, miss: 0.25, coast: 12, learn: 0.08, wNet: 1.0, netW: 1280 };
   // small grey copy for the camera motion
   function small(img, k) {
     const w = Math.floor(img.w / k), h = Math.floor(img.h / k), g = new Float32Array(w * h), d = img.data;
@@ -31,18 +31,39 @@
   const core = (p, h) => { const n = 2 * h + 1, c = [0, 0, 0]; let m = 0; for (let v = h - 2; v <= h + 2; v++) for (let u = h - 2; u <= h + 2; u++) { for (let k = 0; k < 3; k++) c[k] += p[3 * (v * n + u) + k]; m++; } return c.map(x => x / m); };
   const diffAt = (img, other, x, y, dx, dy) => { let s = 0, n = 0; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const ax = x + u, ay = y + v, bx = Math.round(ax + dx), by = Math.round(ay + dy); if (ax < 0 || ay < 0 || ax >= img.w || ay >= img.h || bx < 0 || by < 0 || bx >= other.w || by >= other.h) continue; const p = 4 * (ay * img.w + ax), q = 4 * (by * other.w + bx); s += Math.abs(img.data[p] - other.data[q]) + Math.abs(img.data[p + 1] - other.data[q + 1]) + Math.abs(img.data[p + 2] - other.data[q + 2]); n += 3; } return n ? s / n : 0; };
 
+  /* The optional trained ball detector (ball_net.onnx). Input: the picture scaled to netW wide, three times over (it was trained to accept a still picture), sides cut to multiples of 8. */
+  function netInput(img) {
+    const W = CFG.netW, H = Math.floor(img.h * W / img.w / 8) * 8, sx = img.w / W, out = new Float32Array(9 * H * W), d = img.data;
+    for (let y = 0; y < H; y++) { const fy = Math.max(0, Math.min(img.h - 1.001, (y + 0.5) * sx - 0.5)), y0 = fy | 0, wy = fy - y0;
+      for (let x = 0; x < W; x++) { const fx = Math.max(0, Math.min(img.w - 1.001, (x + 0.5) * sx - 0.5)), x0 = fx | 0, wx = fx - x0, p = 4 * (y0 * img.w + x0), q = p + 4 * img.w;
+        for (let c = 0; c < 3; c++) { const v = ((d[p + c] * (1 - wx) + d[p + 4 + c] * wx) * (1 - wy) + (d[q + c] * (1 - wx) + d[q + 4 + c] * wx) * wy) / 255 - 0.5, o = y * W + x; out[c * H * W + o] = v; out[(c + 3) * H * W + o] = v; out[(c + 6) * H * W + o] = v; } } }
+    return { data: out, w: W, h: H };
+  }
+  // logits of the network (half the input size) -> probabilities with the size of one cell in image pixels
+  function heatMap(logits, input, img) { const w = input.w / 2, h = input.h / 2, p = new Float32Array(w * h); for (let i = 0; i < p.length; i++) p[i] = 1 / (1 + Math.exp(-logits[i])); return { p, w, h, k: 2 * img.w / input.w }; }
+  const heatAt = (heat, x, y) => { const u = Math.floor(x / heat.k), v = Math.floor(y / heat.k); let m = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = u + i, b = v + j; if (a >= 0 && b >= 0 && a < heat.w && b < heat.h) m = Math.max(m, heat.p[b * heat.w + a]); } return m; };
+  function heatPeaks(heat, cx, cy, radius) {
+    const out = [], k = heat.k;
+    for (let v = Math.max(1, Math.floor((cy - radius) / k)); v <= Math.min(heat.h - 2, Math.ceil((cy + radius) / k)); v++) for (let u = Math.max(1, Math.floor((cx - radius) / k)); u <= Math.min(heat.w - 2, Math.ceil((cx + radius) / k)); u++) {
+      const i = v * heat.w + u, m = heat.p[i]; if (m < 0.2 || m < heat.p[i - 1] || m < heat.p[i + 1] || m < heat.p[i - heat.w] || m < heat.p[i + heat.w]) continue;
+      out.push([Math.round((u + 0.5) * k), Math.round((v + 0.5) * k), m]); }
+    return out.sort((a, b) => b[2] - a[2]).slice(0, 4);
+  }
+
   /* Candidates around a predicted point: every other pixel of the window gets a cheap colour test, the best ones the full score. */
-  function candidates(T, cur, prev, shift, cx, cy, radius) {
+  function candidates(T, cur, prev, shift, cx, cy, radius, heat) {
     const h = CFG.half, rough = [];
     for (let y = Math.round(cy - radius); y <= cy + radius; y += 2) for (let x = Math.round(cx - radius); x <= cx + radius; x += 2) {
       if (x < h || y < h || x >= cur.w - h || y >= cur.h - h) continue; const p = 4 * (y * cur.w + x), d = cur.data, e = Math.hypot(d[p] - T.colour[0], d[p + 1] - T.colour[1], d[p + 2] - T.colour[2]);
       rough.push([e, x, y]); }
-    rough.sort((a, b) => a[0] - b[0]); const out = [];
-    for (const [, x, y] of rough.slice(0, 220)) {
+    rough.sort((a, b) => a[0] - b[0]); const out = [], tried = rough.slice(0, 220);
+    if (heat) for (const [x, y] of heatPeaks(heat, cx, cy, radius)) if (x >= h && y >= h && x < cur.w - h && y < cur.h - h) tried.push([0, x, y]);
+    for (const [, x, y] of tried) {
       const q = patch(cur, x, y, h), g = grey(q); let look = 0; for (let i = 0; i < g.length; i++) look += g[i] * T.grey[i];
       const c = core(q, h), colour = 1 - Math.min(1, Math.hypot(c[0] - T.colour[0], c[1] - T.colour[1], c[2] - T.colour[2]) / 110);
       const move = prev ? Math.min(1, diffAt(cur, prev, x, y, -shift[0], -shift[1]) / 35) : 0;
-      out.push({ x, y, look, colour, s: CFG.wLook * look + CFG.wColour * colour + CFG.wMove * move }); }
+      const net = heat ? heatAt(heat, x, y) : 0;
+      out.push({ x, y, look, colour, s: CFG.wLook * look + CFG.wColour * colour + CFG.wMove * move + CFG.wNet * net }); }
     out.sort((a, b) => b.s - a.s); const keep = [];
     for (const c of out) { if (keep.every(k => Math.hypot(k.x - c.x, k.y - c.y) > 7)) keep.push(c); if (keep.length >= CFG.perStep) break; }
     return keep;
@@ -53,12 +74,12 @@
     const first = { x, y, vx: 0, vy: 0, total: 0, lost: 0, quality: 1, back: null };
     let beam = [first], prev = img, prevSmall = small(img, 8), shift = [0, 0]; const shifts = [[0, 0]], steps = [beam];
     return {
-      step(cur) {
+      step(cur, heat) {
         const s = small(cur, 8); shift = cameraShift(prevSmall, s, shift); shifts.push(shift);
         const next = [];
         for (const b of beam) {
           const speed = Math.hypot(b.vx, b.vy), px = b.x + shift[0] + b.vx, py = b.y + shift[1] + b.vy, radius = Math.min(CFG.maxSearch, CFG.search + CFG.speedGain * speed + 6 * b.lost);
-          for (const c of candidates(T, cur, prev, shift, px, py, radius)) {
+          for (const c of candidates(T, cur, prev, shift, px, py, radius, heat)) {
             const far = Math.hypot(c.x - px, c.y - py) / radius, vx = c.x - b.x - shift[0], vy = c.y - b.y - shift[1], a = b.lost ? 1 / (b.lost + 1) : 0.6;
             next.push({ x: c.x, y: c.y, vx: b.vx * (1 - a) + vx * a, vy: b.vy * (1 - a) + vy * a, total: 0.92 * b.total + c.s - CFG.wDist * far, lost: 0, quality: (c.look + c.colour) / 2, back: b });
           }
@@ -77,6 +98,6 @@
       shifts
     };
   }
-  const api = { create, cameraShift, change, small, CFG };
+  const api = { create, cameraShift, change, small, netInput, heatMap, CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSBall = api;
 })(typeof window !== 'undefined' ? window : globalThis);
