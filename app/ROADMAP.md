@@ -35,6 +35,8 @@ Working instructions for the next improvements of the Decision Score app. The fi
 
 ## Stage 2: automatic detection of players, ball and teams
 
+**Status (2027-01-01):** players, teams and goalkeeper built (`static/squad.js`); the ball is not detected (a general and a football model found it in about a fifth of test frames), so the user taps the carrier. Held-out frames: 81% of players and keepers found, team labels right 84% given the carrier, keeper found 7 of 16. Below the targets written here.
+
 **Goal.** One click (or none) from screenshot to options.
 
 - Detect all people in the whole frame (the current YOLOX-S works only around a click). Tile the frame so far players are large enough.

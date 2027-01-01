@@ -9,6 +9,10 @@ Upload a screenshot (optional), choose which part of the pitch it shows or calib
 
 Evaluation: annotated SoccerNet calibration frames that show a penalty area (`stage0/fetch_testset.py`, for local testing only, not committed), `stage0/to_rgba.py` then `node stage0/eval_pitch.js <dir> out.json`. The error is the distance in metres from annotated line points to the corresponding template line; a frame passes when the median is at most 1 m.
 
+## Automatic player detection (roadmap stage 2)
+`static/squad.js`: tiled YOLOX-S over the whole frame, shirt-and-shorts colour clustering into two teams, keeper = odd kit inside the penalty area. The user taps the ball carrier; officials and unclear people are left out. Needs the model download (works from a local run or a hosted site, not inside the private claude.ai page).
+Evaluation: `stage0/fetch_players.py` (SoccerNet Game State frames, local only), `stage0/to_rgba.py`, then `node stage0/eval_players.js <dir> <yolox_s.onnx> out.json` (needs onnxruntime-node).
+
 ## Pass into space (experimental)
 The button under the table searches a grid of targets in the attacking half for the best ground pass into space; the "check a point" tool evaluates one tapped spot. It rests on unfitted assumptions (everyone starts standing and runs at the same speed) and is separate from the Decision Score (amendment S).
 

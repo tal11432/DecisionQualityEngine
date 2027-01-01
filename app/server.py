@@ -10,7 +10,7 @@ class H(BaseHTTPRequestHandler):
         b = body if isinstance(body, bytes) else body.encode(); self.send_response(code); self.send_header("Content-Type", ctype + "; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         if self.path in ("/", "/index.html"): self._send(200, open(os.path.join(HERE, "static", "index.html"), "rb").read(), "text/html")
-        elif self.path in ("/engine.js", "/models.js", "/detect.js", "/pitch.js"): self._send(200, open(os.path.join(HERE, "static", self.path[1:]), "rb").read(), "text/javascript")
+        elif self.path in ("/engine.js", "/models.js", "/detect.js", "/pitch.js", "/squad.js"): self._send(200, open(os.path.join(HERE, "static", self.path[1:]), "rb").read(), "text/javascript")
         else: self._send(404, json.dumps({"error": "not found"}))
     def do_POST(self):
         if self.path != "/api/score": return self._send(404, json.dumps({"error": "not found"}))

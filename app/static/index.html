@@ -68,7 +68,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
     <button class="tool" data-t="target">🎯 בדוק נקודה</button>
     <button class="tool" data-t="del">✕ מחק</button>
     <button class="s" id="clear">נקה הכול</button>
-    <label><input type="checkbox" id="auto_det" checked> זיהוי אוטומטי של השחקן (הצמדה לרגליים)</label><span id="dstat" class="mute"></span>
+    <label><input type="checkbox" id="auto_det" checked> זיהוי אוטומטי של השחקנים</label><button class="s" id="findall">זהה שחקנים</button><span id="dstat" class="mute"></span>
   </div>
   <div id="wrap"><canvas id="cv" width="1200" height="800"></canvas></div>
   <div id="zoombar"><button class="s" id="zin">הגדל +</button><button class="s" id="zout">הקטן −</button><button class="s" id="zfit">תצוגה מלאה</button><span class="mute" id="zlab"></span></div>
@@ -94,6 +94,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <script src="engine.js"></script>
 <script src="detect.js"></script>
 <script src="pitch.js"></script>
+<script src="squad.js"></script>
 <script>
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
 let picked=new Set(),adjusting=false,calImg=[],preset0=null,tool='carrier',img=null,x0=60,res=null,sel=-1,drag=null,calib=null,Hc=null,Hi=null,calPts=[];
@@ -150,6 +151,7 @@ function draw(){
   calPts.forEach((q,i)=>{const c=mark(q);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(c[0],c[1],7*u,0,7);ctx.fill();ctx.fillStyle='#000';ctx.font=`bold ${10*u}px system-ui`;ctx.textAlign='center';ctx.fillText(i+1,c[0],c[1]+3.5*u);ctx.textAlign='start'});
   if(imode()&&adjusting){calImg.forEach((q,i)=>{const c=mark(q);ctx.strokeStyle='#ff9800';ctx.lineWidth=2*u;ctx.strokeRect(c[0]-7*u,c[1]-7*u,14*u,14*u);ctx.fillStyle='#ff9800';ctx.font=`bold ${12*u}px system-ui`;ctx.fillText(i+1,c[0]+9*u,c[1]-8*u)})}
   if(!calib)drawPitch(ctx,P2C,2.5*u,6*u,true);
+  if(!calib)drawSquad(u);
   document.getElementById('zlab').textContent=V.z>1?`×${V.z.toFixed(1)}`:'';
   if(imode()){mm.hidden=false;mctx.fillStyle='#2f7a4f';mctx.fillRect(0,0,600,400);const m=p=>leftGoal?[600-p[0]/120*600,400-p[1]/80*400]:[p[0]/120*600,p[1]/80*400];lines(mctx,m,1.5);drawPitch(mctx,m,2,5,false)}else mm.hidden=true}
 // ---- automatic person detection: snap a click to the player's feet (detect.js, YOLOX-S in the browser)
@@ -173,10 +175,13 @@ function hit(p,px){const all=[];if(S.carrier)all.push(['carrier',0,S.carrier]);S
   let best=null,bd=px/cssScale();for(const [k,i,q] of all){const c=P2C(q),d=Math.hypot(c[0]-p[0],c[1]-p[1]);if(d<bd){bd=d;best={k,i}}}return best}
 function setPt(k,i,v){if(k==='carrier')S.carrier=v;else if(k==='gk')S.gk=v;else if(k==='mate')S.mates[i]=v;else S.opps[i]=v}
 function del(k,i){if(k==='carrier')S.carrier=null;else if(k==='gk')S.gk=null;else if(k==='mate')S.mates.splice(i,1);else S.opps.splice(i,1)}
+function retag(k,i,to){const v=getPt(k,i);if(!v)return;const prev=to==='carrier'?S.carrier:to==='gk'?S.gk:null;del(k,i);
+  if(to==='carrier'){S.carrier=v;if(prev)S.mates.push(prev)}else if(to==='gk'){S.gk=v;if(prev)S.opps.push(prev)}else if(to==='mate')S.mates.push(v);else S.opps.push(v);changed()}
 const pts=new Map();let tap=null,pan=null,pinch=null,lastType='mouse';
 const reach=()=>lastType==='touch'?22:12;                              // hit radius in screen pixels
 function place(p){
   if(calib){const f=fit();calPts.push([(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s]);calStep();draw();return}
+  if(squad&&img&&(tool==='carrier'||squad.waiting)){squadTap(p);return}
   if(tool==='target'){if(!S.carrier){document.getElementById('spaceout').innerHTML='<div class="err">הניחו קודם את מחזיק הכדור.</div>';return}try{const r=DS.spacePoint(scene(),clampP(C2P(p)));showSpace(r?[r]:[])}catch(e){document.getElementById('spaceout').innerHTML=`<div class="err">${hebErr(e.message)}</div>`}return}
   if(tool==='del'||tool==='down'){const h=hit(p,reach());if(!h)return;if(tool==='del')del(h.k,h.i);else if(h.k==='opp')S.opps[h.i].down=!S.opps[h.i].down;else return;changed();return}
   const v=clampP(C2P(p));let idx=0;if(tool==='carrier')S.carrier=v;else if(tool==='gk')S.gk=v;else if(tool==='mate'){S.mates.push(v);idx=S.mates.length-1}else{S.opps.push(v);idx=S.opps.length-1}changed();refine(tool,idx,v,p)}
@@ -186,28 +191,55 @@ cv.addEventListener('pointerdown',e=>{if(e.button===2){lastType=e.pointerType;re
   if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],z:V.z,x:V.x,y:V.y};tap=null;pan=null;if(drag){drag=null;changed()}return}
   if(pts.size>2)return;const p=pos(e);
   if(!calib&&adjusting&&imode()){const f=fit();for(let i=0;i<calImg.length;i++){const c=[calImg[i][0]*f.s+f.ox,calImg[i][1]*f.s+f.oy];if(Math.hypot(c[0]-p[0],c[1]-p[1])<reach()/cssScale()){drag={cal:i};return}}}
-  if(!calib&&tool!=='del'&&tool!=='down'&&tool!=='target'){const h=hit(p,lastType==='touch'?13:12);       // tighter than delete/lying: players crowd together on a small screen
+  if(!calib&&!squad&&tool!=='del'&&tool!=='down'&&tool!=='target'){const h=hit(p,lastType==='touch'?13:12);       // tighter than delete/lying: players crowd together on a small screen
    if(h){drag=h;drag.from=raw(e);drag.moved=false;drag.down=!!getPt(h.k,h.i).down;return}}
   tap={p,from:raw(e)}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=raw(e),prev=pts.get(e.pointerId);pts.set(e.pointerId,r);
   if(pinch&&pts.size>=2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],nz=Math.max(1,Math.min(6,pinch.z*d/pinch.d));
     V.z=nz;V.x=m[0]-(pinch.m[0]-pinch.x)/pinch.z*nz;V.y=m[1]-(pinch.m[1]-pinch.y)/pinch.z*nz;clampView();draw();return}
   const slack=8*W/(cv.getBoundingClientRect().width||W);               // 8 screen pixels before a tap becomes a drag
-  if(drag&&drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=solveH(calImg,presetFor(preset0).pts),hi=h&&inv3(h);if(h&&hi){Hc=h;Hi=hi}draw();return}
+  if(drag&&drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=solveH(calImg,presetFor(preset0).pts),hi=h&&inv3(h);if(h&&hi){const old=Hi;Hc=h;Hi=hi;remap(old)}draw();return}
   if(drag){if(!drag.moved&&Math.hypot(r[0]-drag.from[0],r[1]-drag.from[1])<slack)return;drag.moved=true;const nv=clampP(C2P(pos(e)));if(drag.down)nv.down=true;setPt(drag.k,drag.i,nv);draw();schedule();return}
   if(tap&&Math.hypot(r[0]-tap.from[0],r[1]-tap.from[1])>slack){tap=null;pan=true}
   if(pan){V.x+=r[0]-prev[0];V.y+=r[1]-prev[1];clampView();draw()}});
 function release(e,cancelled){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(pinch){if(pts.size===0)pinch=null;return}
-  if(drag){const d=drag;drag=null;if(d.cal!==undefined){res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}}
+  if(drag){const d=drag;drag=null;if(d.cal!==undefined){res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
   else if(tap&&!cancelled)place(tap.p);
   tap=null;pan=null}
 cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointercancel',e=>release(e,true));
 document.getElementById('zin').onclick=()=>zoomAt([W/2,H/2],V.z*1.5);document.getElementById('zout').onclick=()=>zoomAt([W/2,H/2],V.z/1.5);document.getElementById('zfit').onclick=()=>{V.z=1;V.x=V.y=0;draw()};
 document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));if(tool!=='target')autoSpace()});
-document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
-document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;document.getElementById('calbar').hidden=false;draw();autoCalibrate()};im.src=u};
+document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;squad=null;stat('');res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
+document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()};im.src=u};
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
+// ---- all players at once (squad.js): detected positions are kept in image pixels until the user taps the carrier
+let squad=null,calSure=false;
+const stat=t=>{document.getElementById('dstat').textContent=t};
+const toMark=q=>{const v=C2P(canvasFromImg(q));return v[0]>-3&&v[0]<123&&v[1]>-3&&v[1]<83?clampP(v):null};
+async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=null;
+  try{const sess=await DSDetect.load(stat);const run=async(d,th,tw)=>(await sess.run({input:new ort.Tensor('float32',d,[1,3,th,tw])})).output.data;
+    const w=Math.min(1920,img.width),hh=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(img,0,0,w,hh);const k=img.width/w;
+    let cal=null;if(imode()){const sx=105/120,sy=68/80;cal={confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}}
+    const r=await DSSquad.analyze({data:g.getImageData(0,0,w,hh).data,w,h:hh},run,cal,stat);if(mine!==img)return;
+    squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down})),waiting:null};
+    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור.`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;draw()}
+  catch(e){stat('הזיהוי האוטומטי אינו זמין כאן (נדרש חיבור לאינטרנט; בתוך הקישור הפרטי של claude.ai הורדת המודל חסומה). סמנו ידנית.')}}
+// fill all marks from the detection, with `team` as the attacking side
+function applySquad(carrierIdx,team){const me=carrierIdx>=0?squad.list[carrierIdx]:null;if(me){const v=toMark(me.img);if(v)S.carrier=v}
+  S.mates=[];S.opps=[];S.gk=null;let skipped=0;
+  squad.list.forEach((p,i)=>{if(i===carrierIdx)return;const v=toMark(p.img);if(!v)return;if(p.down)v.down=true;
+    if(p.role==='gk')S.gk=v;else if(p.team===null){skipped++}else if(p.team===team)S.mates.push(v);else S.opps.push(v)});
+  squad=null;stat(`סומנו ${S.mates.length} חברי קבוצה, ${S.opps.length} יריבים${S.gk?' ושוער':' (שוער לא זוהה: סמנו אותו)'}. ${skipped?skipped+' אנשים לא שויכו (שופטים או לא ברורים). ':''}בדקו; לתיקון קבוצה בחרו את הכלי המתאים והקישו על השחקן.`);changed()}
+function squadTap(p){const f=fit(),ip=imgFromCanvas(p);let best=-1,bd=1e9;
+  squad.list.forEach((q,i)=>{const b=q.box,pad=(b[2]-b[0])*0.35;if(ip[0]<b[0]-pad||ip[0]>b[2]+pad||ip[1]<b[1]-pad||ip[1]>b[3]+pad)return;const d=Math.hypot(ip[0]-(b[0]+b[2])/2,ip[1]-(b[1]+b[3])/2);if(d<bd){bd=d;best=i}});
+  if(squad.waiting){if(best<0||squad.list[best].team===null){stat('הקישו על שחקן מהקבוצה של מחזיק הכדור.');return}S.carrier=squad.waiting;applySquad(-1,squad.list[best].team);return}
+  if(best>=0&&squad.list[best].team!==null){applySquad(best,squad.list[best].team);return}
+  const v=clampP(C2P(p));squad.waiting=v;S.carrier=v;if(best>=0)squad.list.splice(best,1);stat('הקבוצה של השחקן הזה לא ברורה. הקישו עכשיו על אחד מחברי קבוצתו.');draw()}
+function drawSquad(u){if(!squad)return;for(const p of squad.list){const q=canvasFromImg(p.img),col=p.role==='gk'?COL.gk:p.team===0?'#4fe3ff':p.team===1?'#ff7bd5':'#bbbbbb';ctx.strokeStyle=col;ctx.lineWidth=2.5*u;ctx.beginPath();ctx.ellipse(q[0],q[1],11*u,6*u,0,0,7);ctx.stroke()}}
+// marks stay on the same picture points when the calibration changes
+function remap(oldHi){const move=v=>{if(!v)return v;const n=clampP(ap(Hc,ap(oldHi,v)));if(v.down)n.down=true;return n};S.carrier=move(S.carrier);S.gk=move(S.gk);S.mates=S.mates.map(move);S.opps=S.opps.map(move)}
+document.getElementById('findall').onclick=()=>findSquad();
 // ---- calibration
 // automatic calibration (pitch.js): returns the visible goal at X=105 m, Y to the attacker's right; here that becomes pitch units (120 x 80) and four draggable handles
 const CORNERS=[[113.71,29.22],[113.71,50.78],[101.14,63.72],[101.14,16.28],[120,29.22],[120,50.78],[120,63.72],[120,16.28],[101.14,32.7],[101.14,47.3],[108.54,40]];
@@ -221,13 +253,14 @@ function pickHandles(map,box){const inside=q=>q[0]>box[0]+6&&q[1]>box[1]+6&&q[0]
 function autoCalibrate(){if(!img)return;const m=document.getElementById('calmsg');m.textContent='מזהה את קווי המגרש...';
   setTimeout(()=>{const w=Math.min(1920,img.width),h=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,0,0,w,h);
     let r,box;try{const px=g.getImageData(0,0,w,h).data;box=DSPitch.content(px,w,h).map(v=>v*img.width/w);r=DSPitch.auto(px,w,h)}catch(e){r={ok:false}}
-    const fail=()=>{m.textContent='הזיהוי האוטומטי לא הצליח בתמונה הזו. לחצו "כיול ידני".';draw()};
+    const players=()=>{if(document.getElementById('auto_det').checked)findSquad()};
+    const fail=()=>{m.textContent='הזיהוי האוטומטי לא הצליח בתמונה הזו. לחצו "כיול ידני".';draw();players()};
     if(!r.ok)return fail();
     const k=img.width/w,T=r.toImage,kx=105/120,ky=68/80,A=[[T[0]*kx*k,T[1]*ky*k,T[2]*k],[T[3]*kx*k,T[4]*ky*k,T[5]*k],[T[6]*kx,T[7]*ky,T[8]]],B=inv3(A);if(!B)return fail();
     const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return fail()}
     leftGoal=map([120,40])[0]<map([101.14,40])[0];document.getElementById('side').value=leftGoal?'left':'right';
     PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];document.getElementById('adj').checked=true;adjusting=true;
-    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".';res=null;render();changed()},30)}
+    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".';calSure=!!r.confident;res=null;render();changed();players()},30)}
 document.getElementById('calauto').onclick=autoCalibrate;
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
