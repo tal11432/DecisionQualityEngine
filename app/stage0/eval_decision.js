@@ -13,7 +13,7 @@ async function analyse() {
   const sess = await ort.InferenceSession.create(model), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
   const out = []; let prev = null, i = 0;
   for await (const [k, img] of frames()) {
-    let cam = prev ? P.track(prev, img.data, W, H) : null; if (!cam || !cam.ok) { const a = P.auto(img.data, W, H); cam = a.ok && (a.confident || !prev) ? a : null; }
+    let cam = prev ? P.track(prev, img.data, W, H) : null; if (!cam || !cam.ok) { const a = P.auto(img.data, W, H); cam = a.ok && a.confident ? a : null; }
     const entry = { k, toImage: cam ? cam.toImage : null, toPitch: cam ? cam.toPitch : null }; prev = cam ? cam.toImage : prev;
     if (cam && i % 2 === 0) { const r = await S.analyze(img, run, { toPitch: cam.toPitch, confident: true }, null, null); entry.players = r.players.map(p => ({ foot: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color })); }
     out.push(entry); i++;
@@ -29,7 +29,7 @@ const metres = (a, b) => Math.hypot((a[0] - b[0]) * 105 / 120, (a[1] - b[1]) * 6
     V.link(state, t, dets, q => P.proj(e.toImage, q[0], q[1])); samples.push({ e, t, dets });
   }
   state.centres = S.stableTeams(state.tracks.map(tr => tr.colours).flat(), null); V.finalize(state, S, state.centres);
-  const tally = {}, add = (name, r) => { const a = tally[name] || (tally[name] = { n: 0, none: 0, same: 0, sameKind: 0, regret: [], err: [] }); a.n++; if (!r) { a.none++; return; } a.same += r.same; a.sameKind += r.sameKind; a.regret.push(r.regret); a.err.push(r.err); };
+  const tally = {}, add = (name, r) => { const a = tally[name] || (tally[name] = { n: 0, none: 0, mn: 0, msame: 0, mregret: [], same: 0, sameKind: 0, regret: [], err: [] }); a.n++; if (!r) { a.none++; return; } if (r.matters) { a.mn++; a.msame += r.same; a.mregret.push(r.regret); } a.same += r.same; a.sameKind += r.sameKind; a.regret.push(r.regret); a.err.push(r.err); };
   let used = 0, skipped = 0;
   for (const { e, t, dets } of samples) {
     const gt = labels[e.k].filter(g => g.pitch && g.pitch[0] !== null), ball = gt.find(g => g.role === 'ball'), people = gt.filter(g => g.role === 'player' || g.role === 'goalkeeper');
@@ -41,7 +41,10 @@ const metres = (a, b) => Math.hypot((a[0] - b[0]) * 105 / 120, (a[1] - b[1]) * 6
     const truth = { carrier: clamp(at(me)), teammates: [], opponents: [], keeper: null };
     for (const g of people) { if (g === me || !inside(at(g))) continue; const q = clamp(at(g)); if (g.team === me.team) truth.teammates.push(q); else if (g.role === 'goalkeeper') truth.keeper = q; else truth.opponents.push(q); }
     if (!(truth.opponents.length || truth.keeper)) { skipped++; continue; }
-    const want = DS.scoreSituation(Object.assign({ threshold: 0 }, truth)); if (!want.options.length) { skipped++; continue; } used++;
+    // which way the carrier's side attacks, from the keeper in view; the app is taken to have been told the same (it can be set by a button)
+    const away = people.some(g => g.role === 'goalkeeper' && (g.team === me.team) === (at(g)[0] > 60));
+    const face = s => s && away ? V.turn(s) : s;
+    const want = DS.scoreSituation(Object.assign({ threshold: 0 }, face(truth))); if (!want.options.length) { skipped++; continue; } used++;
     // which annotated person each track is on at this sample
     const who = new Map(), taken = new Set(), pairs = [];
     for (const tr of state.tracks) { const s = tr.samples.find(s => Math.abs(s.t - t) < 1e-6); if (!s) continue; const d = dets.find(d => d.p === s.p);
@@ -49,11 +52,12 @@ const metres = (a, b) => Math.hypot((a[0] - b[0]) * 105 / 120, (a[1] - b[1]) * 6
     for (const [, tr, g] of pairs.sort((a, b) => a[0] - b[0])) if (!who.has(tr) && !taken.has(g)) { who.set(tr, g); taken.add(g); }
     const mine = [...who].find(x => x[1] === me);
     const judge = scene => {
-      if (!scene || !(scene.opponents.length || scene.keeper)) return null; const got = DS.scoreSituation(Object.assign({ threshold: 0 }, scene)); if (!got.options.length) return null;
+      scene = face(scene); if (!scene || !(scene.opponents.length || scene.keeper)) return null; const got = DS.scoreSituation(Object.assign({ threshold: 0 }, scene)); if (!got.options.length) return null;
       const a = got.options[0], b = want.options[0], sameKind = a.kind === b.kind, same = sameKind && (a.kind === 'shot' || metres(a.target, b.target) <= 4);
       // what the recommended action is worth in the annotated scene: the nearest option of the same kind there (a pass to nobody real counts as losing the ball)
       const pick = a.kind === 'shot' ? want.options.find(o => o.kind === 'shot') : want.options.filter(o => o.kind === 'pass' && metres(o.target, a.target) <= 4).sort((x, y) => metres(x.target, a.target) - metres(y.target, a.target))[0];
-      return { same, sameKind, regret: b.score - (pick ? pick.score : want.turnover.score), err: Math.abs(a.score - b.score) };
+      const matters = b.score - (want.options[1] ? want.options[1].score : want.turnover.score) >= 5;
+      return { matters, same, sameKind, regret: b.score - (pick ? pick.score : want.turnover.score), err: Math.abs(a.score - b.score) };
     };
     const carrier = mine && mine[0], app = carrier ? V.sceneAt(state, [{ t: 0, id: carrier.id }], t, null) : null; add('video as it is', judge(app));
     // the same with the annotated teams and keeper: what is left is detection and position
@@ -66,6 +70,6 @@ const metres = (a, b) => Math.hypot((a[0] - b[0]) * 105 / 120, (a[1] - b[1]) * 6
   }
   console.log(`${path.basename(dir)}: ${used} moments with a carrier (${skipped} skipped)`);
   for (const [name, a] of Object.entries(tally)) { const n = a.n - a.none, mean = x => n ? x.reduce((s, v) => s + v, 0) / n : 0;
-    console.log(`  ${name.padEnd(20)} answered ${n}/${a.n}; same best option ${a.same}/${a.n} (${(100 * a.same / a.n).toFixed(0)}%), same kind ${a.sameKind}/${a.n}; score lost by following it: mean ${mean(a.regret).toFixed(1)} points, over 10 points ${a.regret.filter(v => v > 10).length}/${n}; shown score off by ${mean(a.err).toFixed(1)}`); }
+    console.log(`  ${name.padEnd(20)} answered ${n}/${a.n}; same best option ${a.same}/${a.n} (${(100 * a.same / a.n).toFixed(0)}%), same kind ${a.sameKind}/${a.n}; score lost by following it: mean ${mean(a.regret).toFixed(1)} points, over 10 points ${a.regret.filter(v => v > 10).length}/${n}; shown score off by ${mean(a.err).toFixed(1)}; where one option is clearly best (5+ points): ${a.msame}/${a.mn} same, lost ${a.mn ? (a.mregret.reduce((s, v) => s + v, 0) / a.mn).toFixed(1) : '-'}`); }
   fs.appendFileSync(path.join(cacheDir, 'tally.jsonl'), JSON.stringify({ clip: path.basename(dir), tally }) + '\n');
 })();

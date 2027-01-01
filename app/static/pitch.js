@@ -141,7 +141,7 @@
   }
 
   /* ---------------- the view of the centre circle, where there is no penalty area to hold on to: the circle is found as an ellipse, and together with the halfway line
-     and the far touchline it fixes the mapping. The attack is taken to go to the right of the picture (no goal is in view). */
+     and a touchline it fixes the mapping. The attack is taken to go to the right of the picture (no goal is in view). */
   function conicThrough(pts) {     // least squares a x2 + b xy + c y2 + d x + e y + f = 0 with a + c = 1, on centred and scaled points; returned as a symmetric 3x3 in pixels
     let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= pts.length; my /= pts.length; const k = 200;
     const A = []; for (let i = 0; i < 5; i++) A.push(new Array(6).fill(0));
@@ -193,13 +193,15 @@
         const Vx = cross3(polar(Q, [F[0], F[1], 1]), polar(Q, [N[0], N[1], 1]));     // tangents where the halfway line meets the circle run parallel to the touchlines
         const dir = [N[0] - F[0], N[1] - F[1]], len = Math.hypot(dir[0], dir[1]), u = [dir[0] / len, dir[1] / len], at = p => (p[0] - F[0]) * u[0] + (p[1] - F[1]) * u[1];
         for (const touch of lines) {
-          if (touch === half) continue; const P = cross(half, touch); if (!P) continue; const sP = at(P); if (sP > -0.3 * len) continue;     // well beyond the far side of the circle
+          if (touch === half) continue; const P = cross(half, touch); if (!P) continue; const sP = at(P);
+          // either touchline will do: well beyond the far side of the circle (y = 0) or well in front of the near side (y = 68)
+          const yT = sP < -0.3 * len ? 0 : sP > 1.3 * len ? 68 : null; if (yT === null) continue;
           if (Math.abs(touch.a) > 0.6) continue;     // roughly level in the picture
           // along the halfway line, world y -> picture is projective: fixed by y = 0, 24.85, 43.15
-          const ys = [0, 24.85, 43.15], ss = [sP, 0, len], M = ys.map((y, i) => [y, 1, -y * ss[i], ss[i]]); const m = solve(M.map(r => r.slice()), 3); if (!m) continue;
+          const ys = [yT, 24.85, 43.15], ss = [sP, 0, len], M = ys.map((y, i) => [y, 1, -y * ss[i], ss[i]]); const m = solve(M.map(r => r.slice()), 3); if (!m) continue;
           const s34 = (m[0] * 34 + m[1]) / (m[2] * 34 + 1), C = [F[0] + u[0] * s34, F[1] + u[1] * s34, 1];
           const mid = cross3(C, Vx), ends = conicCut(Q, mid); if (!ends) continue; const [L, R] = ends[0][0] < ends[1][0] ? ends : [ends[1], ends[0]];
-          const W = [[52.5, 0], [52.5, 24.85], [52.5, 43.15], [43.35, 34], [61.65, 34]], I = [P, F, N, L, R], H = homography(W, I); if (!H || !plausibleAt(H, 52.5, 34)) continue;
+          const W = [[52.5, yT], [52.5, 24.85], [52.5, 43.15], [43.35, 34], [61.65, 34]], I = [P, F, N, L, R], H = homography(W, I); if (!H || !plausibleAt(H, 52.5, 34)) continue;
           if (I.some((p, i) => { const q = proj(H, W[i][0], W[i][1]); return q[2] <= 0 || Math.hypot(q[0] - p[0], q[1] - p[1]) > 25; })) continue;
           out.push({ H, s: score(H, near, field, w, h, 12).total });
         }
