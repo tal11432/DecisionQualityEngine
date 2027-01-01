@@ -98,6 +98,35 @@
       shifts
     };
   }
-  const api = { create, cameraShift, change, small, netInput, heatMap, CFG };
+  /* Finding the ball with no tap, when the whole clip is known (video page): the detector's peaks of every frame are joined into the chains that explain them best.
+     A chain gains from strong peaks and pays for long jumps (camera movement removed) and for frames with no peak. Chosen on development clips (stage0/ball_test_results.txt). */
+  const PATH = { bias: -1, jump: 2, free: 35, gap: 5, miss: 0.6, start: 1, keep: 12, min: 0.05 };
+  function peaks(heat) {
+    const out = [], w = heat.w, p = heat.p;
+    for (let v = 1; v < heat.h - 1; v++) for (let u = 1; u < w - 1; u++) { const i = v * w + u, m = p[i]; if (m < PATH.min || m < p[i - 1] || m < p[i + 1] || m < p[i - w] || m < p[i + w]) continue; out.push([(u + 0.5) * heat.k, (v + 0.5) * heat.k, m]); }
+    return out.sort((a, b) => b[2] - a[2]).slice(0, PATH.keep);
+  }
+  /* frames: [{ c: peaks, shift: camera shift from the previous frame }] -> per frame { x, y, p } or null (p = 0: bridged between two peaks) */
+  function bestPath(frames) {
+    const off = [], rows = []; let ox = 0, oy = 0;
+    frames.forEach((f, t) => {
+      ox += f.shift[0]; oy += f.shift[1]; off.push([ox, oy]);
+      rows.push(f.c.map(([x, y, p]) => {
+        const wx = x - ox, wy = y - oy; let best = -PATH.start, back = null;
+        for (let g = 1; g <= Math.min(PATH.gap, t); g++) for (const n of rows[t - g]) { const d = Math.hypot(wx - n.wx, wy - n.wy), v = n.score - PATH.jump * Math.max(0, d - PATH.free * g) / 100 - PATH.miss * (g - 1) - 0.002 * Math.min(d, 60); if (v > best) { best = v; back = n; } }
+        return { score: best + Math.log(Math.max(p, 1e-3) / (1 - Math.min(p, 0.999))) - PATH.bias, back, wx, wy, x, y, p, t };
+      }));
+    });
+    const out = frames.map(() => null), used = new Set();
+    for (const end of rows.flat().sort((a, b) => b.score - a.score)) {
+      if (used.has(end.t)) continue; const chain = []; let n = end; for (; n && !used.has(n.t); n = n.back) chain.unshift(n);
+      if (chain.length < 3 || end.score - (n ? n.score : 0) < 1) continue;
+      let clash = false; for (let t = chain[0].t; t <= end.t; t++) if (used.has(t)) clash = true; if (clash) continue;
+      for (let t = chain[0].t; t <= end.t; t++) used.add(t);
+      chain.forEach((a, i) => { out[a.t] = { x: a.x, y: a.y, p: a.p }; const b = chain[i + 1]; if (b) for (let t = a.t + 1; t < b.t; t++) { const r = (t - a.t) / (b.t - a.t); out[t] = { x: a.wx + (b.wx - a.wx) * r + off[t][0], y: a.wy + (b.wy - a.wy) * r + off[t][1], p: 0 }; } });
+    }
+    return out;
+  }
+  const api = { create, cameraShift, change, small, netInput, heatMap, peaks, bestPath, CFG, PATH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSBall = api;
 })(typeof window !== 'undefined' ? window : globalThis);

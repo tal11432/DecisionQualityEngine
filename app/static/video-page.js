@@ -66,26 +66,49 @@
       for (const sh of shots) { DSVideo.finalize(sh.state, DSSquad, match.centres);
         for (const c of cams) { if (!c.toImage || shotOf(shots, c.t) !== sh) continue; const now = []; let gk = null; for (const tr of sh.state.tracks) { const q = tr.samples.find(q => Math.abs(q.t - c.t) < 1e-6); if (q) { now.push(q); if (tr.gk) gk = q.p; } } DSVideo.voteDefender(match, now, DSVideo.goalSide(c.toImage, DSPitch.proj), gk, c.t); } }
       A = { from, to, cams, shots, match, k: cv.width / W, W, H };
-      const lost = cams.filter(c => !c.toImage).length; $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
-      stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים; בכל שוט הקישו מחדש על הכדור)` : ''}. בחרו "הכדור" והקישו עליו.${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
+      const lost = cams.filter(c => !c.toImage).length;
+      let found = false; try { found = await findBall(bar); } catch (e) { ball = []; console.warn('ball search failed', e && e.stack || e); }      // without it the user taps the ball, as before
+      memo.clear(); $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
+      stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים)` : ''}. ${found ? 'הכדור זוהה אוטומטית (בערך 7 מ-10 פריימים נכונים): אם העיגול הצהוב לא על הכדור, עצרו שם והקישו עליו.' : 'בחרו "הכדור" והקישו עליו.'}${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
     } catch (e) { stat('הניתוח נכשל: ' + (/קווי המגרש/.test(e && e.message) ? e.message + '. צריך צילום רחב שרואים בו קווים, למשל את רחבת ה-16.' : DSDetect.why(e))); }
     busy = false; bar.hidden = true; $('go').disabled = false; draw();
   }
   $('go').onclick = analyse;
 
+  const camBefore = t => { let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; return c; };
+  const sample = (t, q, lost) => { const c = camBefore(t), m = c.toPitch && DSPitch.proj(c.toPitch, q.x, q.y); return { t, x: q.x, y: q.y, p: m ? [m[0], m[1]] : [0, 0], lost: lost || !m }; };
+  const ballReader = async () => {
+    const off = document.createElement('canvas'); off.width = A.W; off.height = A.H; const g = off.getContext('2d', { willReadFrequently: true });
+    const grab = async t => { await frameAt(t, g, A.W, A.H); return { data: g.getImageData(0, 0, A.W, A.H).data, w: A.W, h: A.H }; };
+    const net = await DSDetect.ballNet().catch(() => null);
+    const heat = async img => { if (!net) return null; const input = DSBall.netInput(img), o = await net.run({ x: new window.ort.Tensor('float32', input.data, [1, 9, input.h, input.w]) }); return DSBall.heatMap(o.heat.data, input, img); };
+    return { net, grab, heat };
+  };
+  /* Find the ball by itself in every shot (ball.js bestPath); a later tap replaces it from that moment. Right on about 70% of frames (stage0/ball_test_results.txt). */
+  async function findBall(bar) {
+    const { net, grab, heat } = await ballReader(); if (!net) return false;
+    for (const [i, shot] of A.shots.entries()) {
+      const end = A.shots[i + 1] ? A.shots[i + 1].from - STEP : A.to, n = Math.floor((end - shot.from) / BALL_STEP) + 1, frames = []; let prev = null, shift = [0, 0];
+      for (let k = 0; k < n; k++) {
+        const img = await grab(shot.from + k * BALL_STEP), s = DSBall.small(img, 8); if (prev) shift = DSBall.cameraShift(prev, s, shift); prev = s;
+        frames.push({ c: DSBall.peaks(await heat(img)), shift }); bar.value = (k + 1) / n; if (k % 5 === 0) { stat(`מחפש את הכדור ${k + 1}/${n}${A.shots.length > 1 ? ` (שוט ${i + 1}/${A.shots.length})` : ''}...`); await new Promise(r => setTimeout(r, 0)); }
+      }
+      const track = DSBall.bestPath(frames).map((q, k) => q && sample(shot.from + k * BALL_STEP, q, q.p === 0)).filter(Boolean);
+      ball = ball.concat(track); shot.keys = DSVideo.carriersFromBall(shot.state, track);
+    }
+    return ball.length > 0;
+  }
+
   // follow the ball from the tapped point to the end of the segment; carrier changes after that moment are derived from it
   async function followBall(t0, x, y) {
     busy = true; vid.pause(); const bar = $('prog'); bar.hidden = false;
     try {
-      const off = document.createElement('canvas'); off.width = A.W; off.height = A.H; const g = off.getContext('2d', { willReadFrequently: true });
-      const grab = async t => { await frameAt(t, g, A.W, A.H); return { data: g.getImageData(0, 0, A.W, A.H).data, w: A.W, h: A.H }; };
+      const { net, grab, heat } = await ballReader();
       const shot = shotAt(t0), next = A.shots[A.shots.indexOf(shot) + 1], end = next ? next.from - STEP : A.to;     // the ball is followed to the end of the shot
-      const net = await DSDetect.ballNet().catch(() => null);     // without it the tracker still works, less well
-      const heat = async img => { if (!net) return null; const input = DSBall.netInput(img), o = await net.run({ x: new window.ort.Tensor('float32', input.data, [1, 9, input.h, input.w]) }); return DSBall.heatMap(o.heat.data, input, img); };
       const tr = DSBall.create(await grab(t0), x, y), n = Math.max(1, Math.floor((end - t0) / BALL_STEP)); let done = 0;
       for (let i = 1; i <= n; i++) { const img = await grab(t0 + i * BALL_STEP); tr.step(img, await heat(img)); done = i; bar.value = i / n; if (i % 5 === 0) { stat(`עוקב אחרי הכדור ${i}/${n}...`); await new Promise(r => setTimeout(r, 0)); } }
-      const track = tr.path().map((q, i) => { const t = t0 + i * BALL_STEP; let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; const m = c.toPitch && DSPitch.proj(c.toPitch, q.x, q.y); return { t, x: q.x, y: q.y, p: m ? [m[0], m[1]] : [0, 0], lost: q.lost > 0 || !m }; });
-      ball = ball.filter(b => b.t < t0 - 1e-6).concat(track);
+      const track = tr.path().map((q, i) => sample(t0 + i * BALL_STEP, q, q.lost > 0));
+      ball = ball.filter(b => b.t < t0 - 1e-6 || b.t > end + 1e-6).concat(track).sort((a, b) => a.t - b.t);
       const auto = DSVideo.carriersFromBall(shot.state, track);
       shot.keys = shot.keys.filter(k => k.t < t0 - 1e-6).concat(auto); memo.clear(); shown = undefined; await seek(t0);
       stat('מחזיק הכדור נקבע לפי הכדור. אם הסימון הצהוב על הכדור סוטה, עצרו שם והקישו על הכדור שוב.');
