@@ -5,7 +5,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 ## Queue (most valuable first)
 6. Usability: clear Hebrew messages (real cause on detector failure), short how-to, save/export a result picture, phone layout of video/live
 7. Pitch calibration: confident-but-wrong cases (re-searching with players' feet tried: satisfies the metric but the lines are still wrong on 3/3, not adopted; needs line annotations to work on properly)
-8. Video analysis speed
+8. Video analysis speed (working width 1200 saves 20% and costs accuracy; 900 costs a lot: kept 1600 for video)
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
@@ -17,3 +17,5 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 - Browser smoke test in tests/ (pages load, image page scores from taps).
 - Verdict floor in the UI raised to 0.08 xG (product choice, was 0.03/0.05 and fired on about half of decisions). Research code unchanged. TELL THE USER.
 - When the players contradict the automatic calibration the image page now says so and opens the calibration controls. Video tracking settings swept: no meaningful gain.
+- Save-picture button and rank numbers in video. Live page: fast/accurate detection choice.
+- Check: with the new keeper rule the keeper on clip SNGS-116 is labelled 14/15 samples (was 0/15).

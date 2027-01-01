@@ -1,6 +1,7 @@
 // node app/stage0/eval_video.js <clip dir with *.rgba frames at every 5th frame> <model.onnx>   camera and track accuracy against the annotations
 const fs = require('fs'), path = require('path'), ort = require('onnxruntime-node'), S = require('../static/squad.js'), P = require('../static/pitch.js'), V = require('../static/video.js');
 const [dir, model] = process.argv.slice(2);
+if (process.env.SQUAD_CFG) Object.assign(S.CFG, JSON.parse(process.env.SQUAD_CFG));
 (async () => {
   const sess = await ort.InferenceSession.create(model), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
   const labels = JSON.parse(fs.readFileSync(path.join(dir, 'labels.json'))), files = fs.readdirSync(dir).filter(f => f.endsWith('.rgba')).sort();

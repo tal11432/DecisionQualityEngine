@@ -80,6 +80,7 @@
   $('cam').onclick = () => start('camera'); $('screen').onclick = () => start('screen'); $('file').onchange = e => { if (e.target.files[0]) start('file', e.target.files[0]); }; $('stop').onclick = stop;
   let dirMode = 'auto'; const DIRS = { auto: 'כיוון התקפה: אוטומטי', seen: 'כיוון: לשער שבתמונה', unseen: 'כיוון: לשער שמחוץ לתמונה' };
   $('dir').onclick = () => { dirMode = dirMode === 'auto' ? 'seen' : dirMode === 'seen' ? 'unseen' : 'auto'; $('dir').textContent = DIRS[dirMode]; if (E) E.direction = dirMode; };
+  $('quality').onchange = e => { DSSquad.CFG.workWidth = +e.target.value; };
   $('newmatch').onclick = () => { if (E) E.newMatch(); };
   $('toggle').onclick = () => { show = !show; $('toggle').textContent = show ? 'הסתר את האפשרות הטובה' : 'הצג את האפשרות הטובה'; };
   $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; tool = b.dataset.t; document.querySelectorAll('.tool').forEach(x => x.classList.toggle('on', x === b)); });
