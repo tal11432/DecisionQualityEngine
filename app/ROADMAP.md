@@ -1,0 +1,91 @@
+# App roadmap
+
+Working instructions for the next improvements of the Decision Score app. The five stages are the user's list (2027-01-01). Lines marked **(proposed)** are Claude's additions and can be changed or dropped.
+
+## Working rules
+
+- Do one stage at a time, in order. Do not change the tool until the user says to start a stage.
+- A stage is done when its checks pass and the user has tried it.
+- Manual marking must keep working after every stage. Automation proposes, the user can correct.
+- Images and video stay on the user's device.
+- The score models do not change in these stages.
+- **(proposed)** Report measured accuracy for each stage, including where it fails.
+
+## Stage 0 (proposed): test material and hosting
+
+- Collect 20-30 broadcast screenshots (different stadiums, cameras, both goal sides, day and night) and 3-5 short clips (10-30 s).
+- Mark the true pitch corners, players, ball and ball carrier once, by hand. All later accuracy numbers are measured against these.
+- Keep the broadcast material out of anything published.
+- Decide where the app is hosted. Automatic detection is blocked on the private artifact page, and a phone camera needs an HTTPS site.
+
+## Stage 1: automatic detection of the penalty area, six-yard box and goal
+
+**Goal.** Calibrate without clicking.
+
+- Mask the grass, then extract white line pixels (this removes crowd and advertising boards).
+- Canny edge detection and Hough transform to find lines; intersect them for candidate corners.
+- Decide which line is which by testing candidate assignments against the real pitch dimensions and keeping the one that explains most white pixels. This step, not the line finding, is the hard part.
+- Goal posts and crossbar as an extra anchor.
+- If unsure, show the detected points as draggable handles so the user only aligns them. Manual calibration from zero is the last resort.
+- **(proposed)** If classic vision is not good enough on the test set, try a pitch-keypoint model.
+
+**Done when (proposed):** on the test screenshots, at least 80% need no correction or only small drags; pitch position error near the goal is about 1 m or less; a wrong fit is reported as uncertain, not presented as correct.
+
+## Stage 2: automatic detection of players, ball and teams
+
+**Goal.** One click (or none) from screenshot to options.
+
+- Detect all people in the whole frame (the current YOLOX-S works only around a click). Tile the frame so far players are large enough.
+- Detect the ball. The player with the ball at their feet is the carrier.
+- Shirt colour clustering: same colour as the carrier = teammate, other colour = opponent.
+- Goalkeeper: a shirt colour unlike everyone else **and** close to the goal (so he is not confused with the referee). Ignore referee and assistants.
+- The user can fix any label with one tap.
+- Risk: the ball is a few pixels wide in broadcast frames and the general model will often miss it. Fallback: the user taps the ball or the carrier. A dedicated ball model may be needed.
+- Risk: similar shirt colours, shadows, overlapping players.
+
+**Done when (proposed):** at least 95% of visible players found, team label right for at least 95% of found players, carrier right on at least 85% of test screenshots.
+
+## Stage 3: analysis of an uploaded video
+
+**Goal.** Upload a clip; each frame shows the carrier's best decision, including the pass into space.
+
+- A button shows or hides the best option during playback.
+- Pausing shows the same table as for an image: all options above the threshold; clicking one draws it on the frame.
+- The camera moves, so calibration must be tracked from frame to frame.
+- Track players and ball across frames; smooth the result so the shown option does not flicker.
+- While the ball travels between players there is no carrier: show nothing.
+- Assumption for this stage: a single attack toward one goal, one continuous camera shot.
+- Speed: detection takes far too long to run on every frame in the browser today. Analyse first with a progress bar, then play back in sync. Use every Nth frame plus tracking, and try WebGPU.
+- **(proposed)** Velocities become available from tracking; use them later for the pass into space, which currently assumes everyone starts standing.
+- Note: the score was validated on single decision moments, not on every frame of a video.
+
+**Done when (proposed):** a 20 s clip is analysed in under 2 minutes on a laptop, and the overlay follows the players without visible jumps on the test clips.
+
+## Stage 4: real time (live broadcast or phone camera)
+
+**Goal.** Overlay the best option on a live match or on the phone camera view.
+
+- Same show/hide button while running.
+- Phone recordings are saved with their results, so replaying one behaves like an uploaded video (stage 3).
+- Feasibility first: measure frames per second on the user's phone before building the interface.
+- Limits to check: phone browsers cannot capture another app's screen; protected streams capture as black; camera access needs HTTPS; pointing a phone at a TV adds a second perspective distortion; battery and heat.
+- A native app may be needed for some of this.
+
+**Done when (proposed):** the shown option is at most about 1 s behind the action on the user's device.
+
+## Stage 5: direction changes and real broadcast footage
+
+**Goal.** Remove the single-attack assumption of stages 3 and 4.
+
+- Detect which team has the ball and which goal it attacks. The visible goal is not always the attacked one: a team can have the ball in front of its own goal.
+- Follow changes of possession and direction.
+- Detect camera cuts, close-ups, crowd shots, replays, graphics and advertisements; show nothing on them.
+- Calibrate again after every cut.
+
+**Done when (proposed):** no overlay on non-play frames in the test clips, and direction is right after each change of possession.
+
+## Open questions for the user
+
+1. Which matters more: laptop or phone?
+2. Is publishing the app as a public site acceptable?
+3. Can you supply the test screenshots and clips of stage 0?
