@@ -102,7 +102,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <script src="engine.js"></script>
 <script src="detect.js"></script>
 <script src="screen.js"></script><script src="pitch.js"></script>
-<script src="squad.js"></script>
+<script src="squad.js"></script><script src="ball_net.js"></script><script src="ball.js"></script>
 <script>
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
 let picked=new Set(),adjusting=false,calImg=[],preset0=null,tool='carrier',img=null,x0=60,res=null,sel=-1,drag=null,calib=null,Hc=null,Hi=null,calPts=[];
@@ -190,6 +190,8 @@ const pts=new Map();let tap=null,pan=null,pinch=null,lastType='mouse';
 const reach=()=>lastType==='touch'?22:12;                              // hit radius in screen pixels
 function place(p){
   if(calib){const f=fit();calPts.push([(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s]);calStep();draw();return}
+  if(redo&&img&&tool==='carrier'&&!squad){squad=redo;S.carrier=null;S.mates=[];S.opps=[];S.gk=null}
+  redo=null;
   if(squad&&img&&(tool==='carrier'||squad.waiting)){squadTap(p);return}
   if(tool==='target'){if(!S.carrier){document.getElementById('spaceout').innerHTML='<div class="err">הניחו קודם את מחזיק הכדור.</div>';return}try{const r=DS.spacePoint(scene(),clampP(C2P(p)));showSpace(r?[r]:[])}catch(e){document.getElementById('spaceout').innerHTML=`<div class="err">${hebErr(e.message)}</div>`}return}
   if(tool==='del'||tool==='down'){const h=hit(p,reach());if(!h)return;if(tool==='del')del(h.k,h.i);else if(h.k==='opp')S.opps[h.i].down=!S.opps[h.i].down;else return;changed();return}
@@ -200,7 +202,7 @@ cv.addEventListener('pointerdown',e=>{if(e.button===2){lastType=e.pointerType;re
   if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],z:V.z,x:V.x,y:V.y};tap=null;pan=null;if(drag){drag=null;changed()}return}
   if(pts.size>2)return;const p=pos(e);
   if(!calib&&adjusting&&imode()){const f=fit();for(let i=0;i<calImg.length;i++){const c=[calImg[i][0]*f.s+f.ox,calImg[i][1]*f.s+f.oy];if(Math.hypot(c[0]-p[0],c[1]-p[1])<reach()/cssScale()){drag={cal:i};return}}}
-  if(!calib&&!squad&&tool!=='del'&&tool!=='down'&&tool!=='target'){const h=hit(p,lastType==='touch'?13:12);       // tighter than delete/lying: players crowd together on a small screen
+  if(!calib&&!squad&&!(redo&&tool==='carrier')&&tool!=='del'&&tool!=='down'&&tool!=='target'){const h=hit(p,lastType==='touch'?13:12);       // tighter than delete/lying: players crowd together on a small screen
    if(h){drag=h;drag.from=raw(e);drag.moved=false;drag.down=!!getPt(h.k,h.i).down;return}}
   tap={p,from:raw(e)}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=raw(e),prev=pts.get(e.pointerId);pts.set(e.pointerId,r);
@@ -213,23 +215,23 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=ra
   if(pan){V.x+=r[0]-prev[0];V.y+=r[1]-prev[1];clampView();draw()}});
 function release(e,cancelled){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(pinch){if(pts.size===0)pinch=null;return}
-  if(drag){const d=drag;drag=null;if(d.cal!==undefined){res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
+  if(drag){const d=drag;drag=null;if(d.cal===undefined)redo=null;if(d.cal!==undefined){res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
   else if(tap&&!cancelled)place(tap.p);
   tap=null;pan=null}
 cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointercancel',e=>release(e,true));
 document.getElementById('zin').onclick=()=>zoomAt([W/2,H/2],V.z*1.5);document.getElementById('zout').onclick=()=>zoomAt([W/2,H/2],V.z/1.5);document.getElementById('zfit').onclick=()=>{V.z=1;V.x=V.y=0;draw()};
 document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));if(tool!=='target')autoSpace()});
-document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;squad=null;stat('');res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
+document.getElementById('clear').onclick=()=>{redo=null;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;squad=null;stat('');res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
 // a photo of a television: after the four corners are tapped the straightened screen replaces the picture (screen.js)
 let picking=null;const tvBtn=document.getElementById('tv'),tvText=tvBtn.textContent,calmsg=t=>{document.getElementById('calmsg').textContent=t};
 tvBtn.onclick=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText;calmsg('');return draw()}if(!img)return;V.z=1;V.x=V.y=0;draw();tvBtn.textContent='בטל';
   picking=DSScreen.pick(cv,calmsg,pts=>{picking=null;tvBtn.textContent=tvText;const q=pts.map(imgFromCanvas),order=DSScreen.order(q);if(!order){calmsg('אלה לא נראות כמו 4 פינות של מסך. נסו שוב.');return draw()}
     const [w,h]=DSScreen.outSize(order),c=document.createElement('canvas');c.width=w;c.height=h;const scr=DSScreen.create();scr.set(order);scr.draw(c.getContext('2d'),img,w,h);tvBtn.hidden=true;load(c)})};
 document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText}tvBtn.hidden=false;load(im)};im.src=u};
-function load(im){img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
+function load(im){redo=null;img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- all players at once (squad.js): detected positions are kept in image pixels until the user taps the carrier
-let squad=null,calSure=false,centreView=false;
+let squad=null,redo=null,calSure=false,centreView=false;
 // a view of the centre circle has no goal: choosing the attacked side turns the calibration and the marks by 180 degrees instead of asking to calibrate again
 function turnAround(){const F=[[-1,0,120],[0,-1,80],[0,0,1]],mul=(a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j])),f=p=>p&&Object.assign([120-p[0],80-p[1]],p.down?{down:true}:{});
   Hc=mul(F,Hc);Hi=mul(Hi,F);PRESETS.auto.pts=PRESETS.auto.pts.map(f);S.carrier=f(S.carrier);S.gk=f(S.gk);S.mates=S.mates.map(f);S.opps=S.opps.map(f)}
@@ -239,10 +241,15 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
   try{const sess=await DSDetect.load(stat);const run=async(d,th,tw)=>(await sess.run({input:new ort.Tensor('float32',d,[1,3,th,tw])})).output.data;
     const w=Math.min(1920,img.width),hh=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(img,0,0,w,hh);const k=img.width/w;
     let cal=null;if(imode()){const sx=105/120,sy=68/80;cal={confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}}
-    const r=await DSSquad.analyze({data:g.getImageData(0,0,w,hh).data,w,h:hh},run,cal,stat);if(mine!==img)return;
+    const pic={data:g.getImageData(0,0,w,hh).data,w,h:hh},r=await DSSquad.analyze(pic,run,cal,stat);if(mine!==img)return;
+    let guess=null;try{const net=await DSDetect.ballNet();if(net&&r.players.length){const x=DSBall.netInput(pic),o=await net.run({x:new ort.Tensor('float32',x.data,[1,9,x.h,x.w])});guess=DSSquad.suggestCarrier(DSBall.peaks(DSBall.heatMap(o.heat.data,x,pic)),r.players)}}catch(e){console.warn('carrier suggestion failed',e)}
+    if(mine!==img)return;
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
     if(r.doubt){document.getElementById('setup').open=true;document.getElementById('calmsg').textContent='⚠ המגרש כנראה לא זוהה נכון: לפי הקווים רבים מהשחקנים עומדים מחוץ למגרש. גררו את הריבועים הכתומים או לחצו "כיול ידני".';}
-    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור עצמו לא מזוהה).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;draw()}
+    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור עצמו לא מזוהה).${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
+    // the ball is clearly at one person's feet: mark everything at once; a tap with the carrier tool on someone else redoes it
+    if(squad&&guess!==null&&!S.carrier&&squad.list[guess].team!==null&&squad.list[guess].role!=='gk'&&toMark(squad.list[guess].img)){const keep={list:squad.list.slice(),centres:squad.centres,waiting:null};applySquad(guess,squad.list[guess].team);redo=keep;
+      stat('נראה שהכדור אצל השחקן המסומן בצהוב, וסומן הכול. אם לא: בחרו "מחזיק הכדור" והקישו על השחקן הנכון.')}draw()}
   catch(e){stat('הזיהוי האוטומטי לא עבד. '+DSDetect.why(e)+' אפשר להמשיך בסימון ידני.')}}
 // fill all marks from the detection, with `team` as the attacking side
 function applySquad(carrierIdx,team){const me=carrierIdx>=0?squad.list[carrierIdx]:null;if(me){const v=toMark(me.img);if(v)S.carrier=v}

@@ -23,3 +23,8 @@ Finding the ball with NO tap (ball.js bestPath: detector peaks of every frame jo
   per clip right/wrong/none: 124 102/8/15  136 53/71/0  141 32/41/2  145 70/1/4  150 104/9/9  188 75/0/0  192 37/3/35
 For comparison, the tracker with 3-6 taps per 10 s: 77-79% right. Weak case: a ball standing at a corner (050: nothing found, the page then asks for a tap).
 The clips are corners and set pieces; open play was not sampled separately.
+
+Suggesting the carrier from ONE picture (squad.js suggestCarrier), annotated player boxes as the players, every 10th frame of the 13 clips; limits chosen on the same frames:
+  someone within 1.5 m of the ball (56 frames): suggested on 17, right 16
+  nobody within 1.5 m (168 frames):             suggested on 14 (wrong, or at best the next receiver)
+With detected players instead of annotated boxes it was only tried in the browser on 4 frames (one of them, a ball in flight, got a wrong suggestion under the looser rule).

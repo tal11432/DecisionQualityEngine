@@ -109,6 +109,15 @@
   }
   // the team whose colour is closer: used for a player the user points at, who is certainly on one of the two teams
   const nearer = (color, centres) => color && centres ? (dist(color, centres[0]) <= dist(color, centres[1]) ? 0 : 1) : null;
-  const api = { analyze, label, assignTeams, nearer, stableTeams, dist, infer, nms, shirt, teams, grassAround, CFG };
+  /* Who has the ball in a single picture: the strongest ball-detector peak of the picture, at the feet of one person and clearly stronger than any near someone else.
+     Only a suggestion (stage0/ball_test_results.txt): on frames where someone had the ball it was made for 30% and was right for 16 of 17; on frames where nobody had it,
+     it was still made for 8%. Limits chosen on those same frames. peaks: [x, y, p], strongest first; players: { box }. */
+  function suggestCarrier(peaks, players) {
+    const opts = [];
+    for (const [x, y, p] of peaks) players.forEach((q, i) => { const b = q.box, h = b[3] - b[1], d = Math.hypot(x - (b[0] + b[2]) / 2, (y - (b[1] + h * 0.95)) * 1.3) / h; if (d < 0.6) opts.push([p * (1 - d), p, i]); });
+    if (!opts.length) return null; opts.sort((a, b) => b[0] - a[0]); const best = opts[0], second = opts.find(o => o[2] !== best[2]);
+    return best[1] >= 0.5 && best[1] >= 0.99 * peaks[0][2] && (!second || best[0] >= 1.5 * second[0]) ? best[2] : null;
+  }
+  const api = { suggestCarrier, analyze, label, assignTeams, nearer, stableTeams, dist, infer, nms, shirt, teams, grassAround, CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSSquad = api;
 })(typeof window !== 'undefined' ? window : globalThis);
