@@ -98,6 +98,8 @@ Working instructions for the next improvements of the Decision Score app. The fi
 
 ## Stage 6: distribution and marketing (added by the user; not started)
 
+Licensing first: see `reports/licensing_notes.md` (the StatsBomb open-data agreement forbids commercial use without their consent).
+
 **StatsBomb (the user's note):** the open-data page says: "If you publish, share or distribute any research, analysis or insights based on this data, please state the data source as StatsBomb and use our logo, available in our Media Pack." So: credit line + logo in the tool. The full licence PDF has not been read; commercial use is unconfirmed. The user is willing to share revenue with StatsBomb.
 
 - A product name.
