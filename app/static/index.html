@@ -17,7 +17,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:14p
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
 button.p{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
 button.s{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
-label{font-size:13px;color:var(--mute)}input[type=range]{vertical-align:middle}select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px}
+label{font-size:13px;color:var(--mute)}.filebtn{display:inline-block;background:var(--acc);color:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px;position:relative}.filebtn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+details{margin-bottom:8px}summary{cursor:pointer;font-size:13px;color:var(--mute);padding:4px 0}input[type=range]{vertical-align:middle}select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px}
 #wrap{position:relative;direction:ltr}canvas{width:100%;height:auto;display:block;border-radius:8px;touch-action:none;cursor:crosshair}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:start}tr.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}tr{cursor:pointer}
 .sc{font-weight:700;font-size:15px;direction:ltr;display:inline-block;min-width:34px}
@@ -26,7 +27,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 #zoombar{display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap}
 @media (pointer:coarse){button.s,button.p,.tool{min-height:42px}select,input[type=file]{font-size:16px}input[type=range]{height:28px}input[type=checkbox]{width:20px;height:20px;vertical-align:-5px}th,td{padding:10px 4px}}
 @media (max-width:700px){
-  header{padding:8px 10px}header p{display:none}
+  header{padding:8px 10px}header p:last-child{display:none}
   main{display:block;padding:0}
   section.card{display:contents}
   section.card>*{margin-inline:8px;max-width:calc(100% - 16px);min-width:0}
@@ -43,14 +44,18 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 }
 </style></head>
 <body>
-<header><h1>Decision Score &mdash; ציון לכל אפשרות</h1><p>מעלים צילום מסך, מסמנים את מיקומי השחקנים, ומקבלים ציון לכל אפשרות (עד 10 הטובות ביותר מעל הסף). הכול רץ במחשב שלך; התמונה לא נשלחת לשום מקום.</p>  <p><a href="video.html">לניתוח וידאו (ניסיוני)</a> · <a href="live.html">זמן אמת (ניסיוני)</a></p>
+<header><h1>Decision Score &mdash; ציון לכל אפשרות</h1><p><b>1.</b> בחרו צילום מסך &nbsp;<b>2.</b> הקישו על מחזיק הכדור &nbsp;<b>3.</b> קראו את הציונים. הכול רץ במחשב שלכם; התמונה לא נשלחת לשום מקום.</p>  <p><a href="video.html">לניתוח וידאו (ניסיוני)</a> · <a href="live.html">זמן אמת (ניסיוני)</a></p>
 </header>
 <main>
 <section class="card">
   <div class="bar">
-    <input type="file" id="file" accept="image/*">
+    <label class="filebtn">📷 בחרו צילום מסך<input type="file" id="file" accept="image/*"></label>
     <label>השער שתוקפים בתמונה:
       <select id="side"><option value="right" selected>בצד ימין</option><option value="left">בצד שמאל</option></select></label>
+  </div>
+  <div id="calmsg" class="mute" style="margin-bottom:8px"></div>
+  <details id="setup"><summary>הגדרות תמונה וכיול המגרש</summary>
+  <div class="bar">
     <label>חלון התמונה:
       <select id="win"><option value="0">כל המגרש</option><option value="60" selected>החצי ההתקפי (x ≥ 60)</option><option value="80">השליש ההתקפי (x ≥ 80)</option></select></label>
     <label>שקיפות <input type="range" id="op" min="0" max="100" value="55"></label>
@@ -58,8 +63,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <div class="bar" id="calbar" hidden>
     <label>כיול פרספקטיבה, לחצו על פינות ידועות בתמונה:
       <select id="preset"><option value="box16">פינות הרחבה (16 מ')</option><option value="front4" selected>4 הפינות הקדמיות: רחבת ה-6 ורחבת ה-16 (מומלץ)</option><option value="box6p16">רחבת ה-6 (4 פינות) + פינת רחבת ה-16 (5 נקודות, מדויק יותר)</option><option value="box6">פינות רחבת ה-6 בלבד (4)</option><option value="goal">קורות השער + פינות רחבת ה-6 הקדמיות</option></select></label>
-    <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calauto">זיהוי אוטומטי של המגרש</button><button class="s" id="calstart">כיול ידני</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span id="calmsg" class="mute"></span><span class="mute">בכיול ידני: לחצו רק על פינות שרואים בתמונה. אם אחת לא נראית, בחרו אפשרות אחרת.</span>
+    <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calauto">זיהוי אוטומטי של המגרש</button><button class="s" id="calstart">כיול ידני</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span class="mute">בכיול ידני: לחצו רק על פינות שרואים בתמונה. אם אחת לא נראית, בחרו אפשרות אחרת.</span>
   </div>
+  </details>
   <div class="bar" id="tools">
     <button class="tool on" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button>
     <button class="tool" data-t="mate"><span class="dot" style="background:#2457b3"></span>חבר קבוצה</button>
@@ -81,12 +87,12 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <div class="bar"><label><input type="checkbox" id="auto" checked> חשב אוטומטית</label><button class="p" id="go">חשב</button></div>
   <div id="msg" class="mute">הניחו את מחזיק הכדור, חברי קבוצה ויריבים.</div>
   <div id="warns"></div>
+  <table id="tbl" hidden><thead><tr><th>#</th><th>אפשרות</th><th>ציון</th><th>Q (xG)</th><th>סיכוי</th></tr></thead><tbody></tbody></table>
+  <p class="mute" id="foot"></p>
   <div id="spacebox" style="border:1px dashed var(--acc);border-radius:8px;padding:8px;margin:8px 0">
     <label><input type="checkbox" id="spaceauto" checked> מסירה לשטח (ניסיוני): להציג אוטומטית את הטובה ביותר</label> <button class="s" id="spacebtn">חפש</button>
     <div id="spaceout" style="margin-top:6px"></div>
   </div>
-  <table id="tbl" hidden><thead><tr><th>#</th><th>אפשרות</th><th>ציון</th><th>Q (xG)</th><th>סיכוי</th></tr></thead><tbody></tbody></table>
-  <p class="mute" id="foot"></p>
 <p class="mute">לחיצה על שורה בטבלה מציגה את האפשרות על התמונה (אפשר כמה שורות); לחיצה נוספת מסתירה אותה.</p>
   <p class="mute" style="border-top:1px solid var(--line);padding-top:8px">הציון: 25 = אפשרות שלא משנה כלום בציפייה, 100 = לפחות 0.70 xG, 0 = עלות של 0.231 xG. הציון <b>מאומת רק בשליש ההתקפי</b> (x ≥ 80); בשאר המגרש קראו את הסדר ולא את המספרים. אפשרויות: בעיטה (מ-x ≥ 60) ומסירות קרקע של 3–40 מ' לחברים שסומנו. לא נבחנות: נשיאה, כדור גבוה, כדור עומק, מרכז, כדרור. לא נבדק על ידי מומחים. המודלים אומנו על נתוני StatsBomb הפתוחים (ייחוס: StatsBomb). כל החישוב מתבצע בדפדפן שלכם; שום דבר לא נשלח ולא נשמר.</p>
 </aside>
@@ -142,7 +148,8 @@ function drawPitch(c,map,lw,dotr,lab){const k=lab?dotr/6:1;const dot=(p,col,l)=>
     if(lab){const f=o.kind==='shot'?.45:.5,mx=a[0]+(t[0]-a[0])*f,my=a[1]+(t[1]-a[1])*f-(o.kind==='shot'?22*k:0);c.font=`bold ${16*k}px system-ui`;const tx=o.kind==='shot'?'בעיטה '+o.score:''+o.score,w=c.measureText(tx).width+10*k;c.fillStyle='rgba(0,0,0,.65)';c.fillRect(mx-w/2,my-12*k,w,23*k);c.fillStyle='#fff';c.textAlign='center';c.fillText(tx,mx,my+5*k);c.textAlign='start'}});
   if(S.carrier)space.forEach((r,i)=>{if(!spaceOn.has(i))return;const a=map(S.carrier),t=map(r.target),m=map(r.receiver),u=lab?k:.5;c.save();c.strokeStyle='#4fe3ff';c.lineWidth=2.5*u;c.setLineDash([8*u,6*u]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([2*u,5*u]);c.strokeStyle='#fff';c.beginPath();c.moveTo(m[0],m[1]);c.lineTo(t[0],t[1]);c.stroke();c.setLineDash([]);c.strokeStyle='#4fe3ff';c.lineWidth=3*u;c.beginPath();c.arc(t[0],t[1],10*u,0,7);c.stroke();
     if(lab){c.font=`bold ${13*k}px system-ui`;c.textAlign='center';const tx=`${i+1}: ${r.score}`,w=c.measureText(tx).width+8*k;c.fillStyle='rgba(0,0,0,.7)';c.fillRect(t[0]-w/2,t[1]-30*k,w,18*k);c.fillStyle='#4fe3ff';c.fillText(tx,t[0],t[1]-17*k);c.textAlign='start'}c.restore()});
-  S.opps.forEach(p=>{dot(p,COL.opp);if(p.down){const q=map(p);c.strokeStyle='#fff';c.lineWidth=dotr/2.5;c.beginPath();c.moveTo(q[0]-dotr*1.5,q[1]+dotr*1.5);c.lineTo(q[0]+dotr*1.5,q[1]-dotr*1.5);c.stroke()}});S.mates.forEach(p=>dot(p,COL.mate));dot(S.gk,COL.gk,'GK');dot(S.carrier,COL.carrier,'')}
+  const ranks=()=>{if(!lab||!res||!S.carrier)return;res.options.forEach((o,i)=>{if(o.kind==='shot')return;const q=map(o.target),x=q[0]-dotr-7*k,y=q[1]-dotr-3*k;c.fillStyle='rgba(0,0,0,.75)';c.beginPath();c.arc(x,y,8*k,0,7);c.fill();c.fillStyle='#fff';c.font=`bold ${11*k}px system-ui`;c.textAlign='center';c.fillText(i+1,x,y+4*k);c.textAlign='start'})};
+  S.opps.forEach(p=>{dot(p,COL.opp);if(p.down){const q=map(p);c.strokeStyle='#fff';c.lineWidth=dotr/2.5;c.beginPath();c.moveTo(q[0]-dotr*1.5,q[1]+dotr*1.5);c.lineTo(q[0]+dotr*1.5,q[1]-dotr*1.5);c.stroke()}});S.mates.forEach(p=>dot(p,COL.mate));dot(S.gk,COL.gk,'GK');dot(S.carrier,COL.carrier,'');ranks()}
 function draw(){
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.fillStyle='#2f7a4f';ctx.fillRect(0,0,W,H);
   ctx.setTransform(V.z,0,0,V.z,V.x,V.y);const u=1/cssScale();               // u: canvas units per screen pixel
@@ -258,14 +265,15 @@ function autoCalibrate(){if(!img)return;const m=document.getElementById('calmsg'
   setTimeout(()=>{const w=Math.min(1920,img.width),h=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,0,0,w,h);
     let r,box;try{const px=g.getImageData(0,0,w,h).data;box=DSPitch.content(px,w,h).map(v=>v*img.width/w);r=DSPitch.auto(px,w,h)}catch(e){r={ok:false}}
     const players=()=>{if(document.getElementById('auto_det').checked)findSquad()};
-    const fail=()=>{m.textContent='הזיהוי האוטומטי לא הצליח בתמונה הזו. לחצו "כיול ידני".';draw();players()};
+    const fail=()=>{m.textContent='הזיהוי האוטומטי לא הצליח בתמונה הזו. לחצו "כיול ידני".';document.getElementById('setup').open=true;draw();players()};
     if(!r.ok)return fail();
     const k=img.width/w,T=r.toImage,kx=105/120,ky=68/80,A=[[T[0]*kx*k,T[1]*ky*k,T[2]*k],[T[3]*kx*k,T[4]*ky*k,T[5]*k],[T[6]*kx,T[7]*ky,T[8]]],B=inv3(A);if(!B)return fail();
     const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return fail()}
     leftGoal=map([120,40])[0]<map([101.14,40])[0];document.getElementById('side').value=leftGoal?'left':'right';
-    PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];document.getElementById('adj').checked=true;adjusting=true;
-    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".';calSure=!!r.confident;res=null;render();changed();players()},30)}
+    PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];if(!r.confident)document.getElementById('setup').open=true;adjusting=!r.confident||document.getElementById('setup').open;document.getElementById('adj').checked=adjusting;
+    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;res=null;render();changed();players()},30)}
 document.getElementById('calauto').onclick=autoCalibrate;
+document.getElementById('setup').ontoggle=e=>{adjusting=e.target.open&&imode();document.getElementById('adj').checked=adjusting;draw()};
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
   const h=solveH(calPts,P.pts),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
