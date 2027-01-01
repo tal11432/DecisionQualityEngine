@@ -322,7 +322,7 @@ function heb(t){for(const [re,f] of HEB){const m=t.match(re);if(m)return f(m)}re
 function hebErr(t){return {'place the ball carrier':'הניחו את מחזיק הכדור.','place at least one opponent (or the opposing keeper)':'סמנו לפחות יריב אחד (או את השוער היריב).'}[t]||t}
 function render(){const msg=document.getElementById('msg'),tb=document.getElementById('tbl'),w=document.getElementById('warns'),foot=document.getElementById('foot');
   w.innerHTML='';if(!res){tb.hidden=true;foot.textContent='';return}
-  msg.className='mute';msg.textContent=res.options.length?`${res.options.length} אפשרויות מעל הסף ${res.threshold} (מתוך ${res.n_options} שנבחנו)`:`אין אפשרות מעל הסף ${res.threshold} (נבחנו ${res.n_options}). הורידו את הסף כדי לראות.`;
+  msg.className='mute';msg.textContent=res.options.length?`${res.options.length} אפשרויות מעל הסף ${res.threshold} (מתוך ${res.n_options} שנבחנו)`:`${res.zone==='attacking'?'':'מחוץ לשליש ההתקפי זה רגיל: הציונים קרובים ל-25. '}אין אפשרות מעל הסף ${res.threshold} (נבחנו ${res.n_options}). הורידו את הסף כדי לראות.`;
   res.warnings.forEach(t=>{const d=document.createElement('div');d.className='warn';d.textContent='⚠ '+heb(t);w.appendChild(d)});
   // 0.08 xG is a product choice (about the share of decisions the verdict flagged before the pass value changed), not something measured: see app/WORKLOG.md
   if(res.options.length>=2){const d=res.options[0].q-res.options[1].q,v=document.createElement('div');v.className='mute';v.style.fontWeight='600';

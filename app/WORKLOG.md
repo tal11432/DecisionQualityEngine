@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- When no option clears the threshold outside the attacking third, the three pages say that this is normal there.
 - Centre-circle views are now calibrated (ellipse + halfway line + touchline). Before, they were taken for a penalty area with high confidence (about 50 m off); now 0.1-0.5 m on 20 of 22 centre frames, the other two marked unsure. Box views unchanged (120 annotated frames identical). Video and live no longer accept an unsure first fit. Found by the new end-to-end check (stage0/eval_decision.js).
 - The image and video pages now state that pass values are optimistic (predicted value of attacking-third decisions 31% above realised under this pass definition, 8% under the old one).
 - Team classification: new colour descriptor, kits pooled over the clip/match. Held out: 94.9% -> 95.9% right team, officials given a team 61% -> 39%. No change on the two video clips (tracking swaps dominate there).

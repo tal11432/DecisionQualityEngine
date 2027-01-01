@@ -109,7 +109,7 @@
     if (!d) { v.textContent = DSVideo.carrierAt(shotAt(vid.currentTime).keys, vid.currentTime) === null ? 'אין מחזיק כדור ברגע הזה. עצרו והקישו עליו.' : 'המעקב אחרי מחזיק הכדור אבד כאן. הקישו עליו שוב.'; tb.hidden = true; return; }
     if (d.error) { v.textContent = 'לא ניתן לחשב כאן: ' + d.error; tb.hidden = true; return; }
     const way = d.away ? 'תוקפים לשער שמחוץ לתמונה. ' : d.known ? '' : d.inView ? 'כיוון ההתקפה לא ידוע: מניחים שתוקפים לשער שבתמונה. ' : 'אין שער בתמונה וכיוון ההתקפה לא ידוע: מניחים שתוקפים ימינה (אפשר לשנות בכפתור). ';
-    v.textContent = way + (d.res.options.length ? `${d.res.options.length} אפשרויות מעל הסף 26. לחצו על שורה כדי לצייר אותה.` : 'אין אפשרות מעל הסף 26.'); tb.hidden = !d.res.options.length;
+    v.textContent = way + (d.res.options.length ? `${d.res.options.length} אפשרויות מעל הסף 26. לחצו על שורה כדי לצייר אותה.` : (d.res.zone === 'attacking' ? 'אין אפשרות מעל הסף 26.' : 'אין אפשרות שמשנה משמעותית: מחוץ לשליש ההתקפי זה רגיל, כל הציונים קרובים ל-25.')); tb.hidden = !d.res.options.length;
     d.res.options.forEach((o, i) => { const tr = document.createElement('tr'); tr.className = picked.has(key(o)) ? 'sel' : ''; tr.innerHTML = `<td>${i + 1}</td><td>${o.kind === 'shot' ? 'בעיטה' : 'מסירה ' + o.dist_m.toFixed(0) + " מ'"}</td><td><span class="sc">${o.score}</span></td><td>${o.q.toFixed(3)}</td>`;
       tr.onclick = () => { const k = key(o); picked.has(k) ? picked.delete(k) : picked.add(k); tr.classList.toggle('sel'); draw(); }; body.appendChild(tr); });
     if (d.space) sp.textContent = `מסירה לשטח (ניסיוני): ציון ${d.space.score}, סיכוי לקבל ${Math.round(d.space.p * 100)}%`;
