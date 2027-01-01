@@ -57,7 +57,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   <div class="bar" id="calbar" hidden>
     <label>כיול פרספקטיבה, לחצו על פינות ידועות בתמונה:
       <select id="preset"><option value="box16">פינות הרחבה (16 מ')</option><option value="front4" selected>4 הפינות הקדמיות: רחבת ה-6 ורחבת ה-16 (מומלץ)</option><option value="box6p16">רחבת ה-6 (4 פינות) + פינת רחבת ה-16 (5 נקודות, מדויק יותר)</option><option value="box6">פינות רחבת ה-6 בלבד (4)</option><option value="goal">קורות השער + פינות רחבת ה-6 הקדמיות</option></select></label>
-    <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calstart">התחל כיול</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span id="calmsg" class="mute"></span><span class="mute">לחצו רק על פינות שרואים בתמונה. אם אחת לא נראית, בחרו אפשרות אחרת.</span>
+    <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calauto">זיהוי אוטומטי של המגרש</button><button class="s" id="calstart">כיול ידני</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span id="calmsg" class="mute"></span><span class="mute">בכיול ידני: לחצו רק על פינות שרואים בתמונה. אם אחת לא נראית, בחרו אפשרות אחרת.</span>
   </div>
   <div class="bar" id="tools">
     <button class="tool on" data-t="carrier"><span class="dot" style="background:#e8b400"></span>מחזיק הכדור</button>
@@ -93,6 +93,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <script src="models.js"></script>
 <script src="engine.js"></script>
 <script src="detect.js"></script>
+<script src="pitch.js"></script>
 <script>
 const W=1200,H=800,cv=document.getElementById('cv'),ctx=cv.getContext('2d'),mm=document.getElementById('mm'),mctx=mm.getContext('2d');
 let picked=new Set(),adjusting=false,calImg=[],preset0=null,tool='carrier',img=null,x0=60,res=null,sel=-1,drag=null,calib=null,Hc=null,Hi=null,calPts=[];
@@ -205,9 +206,29 @@ cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointe
 document.getElementById('zin').onclick=()=>zoomAt([W/2,H/2],V.z*1.5);document.getElementById('zout').onclick=()=>zoomAt([W/2,H/2],V.z/1.5);document.getElementById('zfit').onclick=()=>{V.z=1;V.x=V.y=0;draw()};
 document.getElementById('tools').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;tool=b.dataset.t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));if(tool!=='target')autoSpace()});
 document.getElementById('clear').onclick=()=>{S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';render();draw()};
-document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;document.getElementById('calbar').hidden=false;document.getElementById('calmsg').textContent='אם התמונה אלכסונית: לחצו "התחל כיול".';draw()};im.src=u};
+document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;document.getElementById('calbar').hidden=false;draw();autoCalibrate()};im.src=u};
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- calibration
+// automatic calibration (pitch.js): returns the visible goal at X=105 m, Y to the attacker's right; here that becomes pitch units (120 x 80) and four draggable handles
+const CORNERS=[[113.71,29.22],[113.71,50.78],[101.14,63.72],[101.14,16.28],[120,29.22],[120,50.78],[120,63.72],[120,16.28],[101.14,32.7],[101.14,47.3],[108.54,40]];
+function pickHandles(map,box){const inside=q=>q[0]>box[0]+6&&q[1]>box[1]+6&&q[0]<box[0]+box[2]-6&&q[1]<box[1]+box[3]-6;   // not on the black borders
+  let pool=CORNERS.filter(p=>inside(map(p)));
+  if(pool.length<4){for(const x of [.2,.8])for(const y of [.35,.85]){const p=ap(Hc,[x*img.width,y*img.height]);pool.push(p)}}
+  const turn=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));let best=null;
+  for(let i=0;i<pool.length;i++)for(let j=i+1;j<pool.length;j++)for(let k=j+1;k<pool.length;k++)for(let l=k+1;l<pool.length;l++){const P=[pool[i],pool[j],pool[k],pool[l]],q=P.map(map);
+    const m=Math.min(turn(q[0],q[1],q[2]),turn(q[0],q[1],q[3]),turn(q[0],q[2],q[3]),turn(q[1],q[2],q[3]));if(!best||m>best.m)best={m,P}}   // the four points spread widest in the picture, no three on a line
+  return best&&best.m>200?best.P:null}
+function autoCalibrate(){if(!img)return;const m=document.getElementById('calmsg');m.textContent='מזהה את קווי המגרש...';
+  setTimeout(()=>{const w=Math.min(1920,img.width),h=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,0,0,w,h);
+    let r,box;try{const px=g.getImageData(0,0,w,h).data;box=DSPitch.content(px,w,h).map(v=>v*img.width/w);r=DSPitch.auto(px,w,h)}catch(e){r={ok:false}}
+    const fail=()=>{m.textContent='הזיהוי האוטומטי לא הצליח בתמונה הזו. לחצו "כיול ידני".';draw()};
+    if(!r.ok)return fail();
+    const k=img.width/w,T=r.toImage,kx=105/120,ky=68/80,A=[[T[0]*kx*k,T[1]*ky*k,T[2]*k],[T[3]*kx*k,T[4]*ky*k,T[5]*k],[T[6]*kx,T[7]*ky,T[8]]],B=inv3(A);if(!B)return fail();
+    const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return fail()}
+    leftGoal=map([120,40])[0]<map([101.14,40])[0];document.getElementById('side').value=leftGoal?'left':'right';
+    PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];document.getElementById('adj').checked=true;adjusting=true;
+    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".';res=null;render();changed()},30)}
+document.getElementById('calauto').onclick=autoCalibrate;
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
   const h=solveH(calPts,P.pts),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}

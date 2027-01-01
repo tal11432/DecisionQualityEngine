@@ -20,6 +20,8 @@ Working instructions for the next improvements of the Decision Score app. The fi
 
 ## Stage 1: automatic detection of the penalty area, six-yard box and goal
 
+**Status (2027-01-01):** built (`static/pitch.js`). Held-out annotated frames: 51 of 60 within 1 m; 50 of the 52 marked confident are within 1 m. Waiting for the user to try it on their own screenshots. Stage 0 was done with public SoccerNet calibration frames (pitch lines only, no players or ball).
+
 **Goal.** Calibrate without clicking.
 
 - Mask the grass, then extract white line pixels (this removes crowd and advertising boards).

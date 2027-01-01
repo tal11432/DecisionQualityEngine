@@ -8,7 +8,7 @@ const res = [];
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.rgba')).sort()) {
   const key = f.slice(0, -5), buf = fs.readFileSync(path.join(dir, f)), w = buf.readUInt32LE(0), h = buf.readUInt32LE(4), ann = JSON.parse(fs.readFileSync(path.join(dir, key + '.json')));
   const count = s => Object.keys(ann).filter(k => k.includes(`rect. ${s}`) || k === `Side line ${s}` || k.startsWith(`Goal ${s}`)).length, side = count('left') >= count('right') ? 'left' : 'right';
-  const t0 = Date.now(), r = P.detect(buf.subarray(8), w, h), ms = Date.now() - t0; const row = { key, side, ms, ok: r.ok, confident: !!r.confident };
+  const t0 = Date.now(), r = P.auto(buf.subarray(8), w, h), ms = Date.now() - t0; const row = { key, side, ms, ok: r.ok, confident: !!r.confident };
   if (r.ok) { const errs = []; for (const [name, [axis, val]] of Object.entries(LINES(side))) for (const p of ann[name] || []) { const q = P.proj(r.toPitch, p.x * w, p.y * h); errs.push(Math.abs((axis === 'x' ? q[0] : q[1]) - val)); }
     errs.sort((a, b) => a - b); Object.assign(row, { median: errs[errs.length >> 1], p90: errs[Math.floor(errs.length * 0.9)], H: r.toImage, fraction: r.fraction, explained: r.explained, hit: r.hit, posts: r.posts }); }
   res.push(row);

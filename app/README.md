@@ -4,6 +4,11 @@
 
 Upload a screenshot (optional), choose which part of the pitch it shows or calibrate the perspective from known pitch corners (4-5 clicks), and mark the ball carrier, teammates, opponents and the opposing keeper (drag to move, right-click to delete). Choose whether the attacked goal is on the right or the left of the picture. The app scores every option it can see (a shot from x >= 60 and ground passes of 3-40 m to the marked teammates) and lists up to 10 above the score threshold; click rows in the table to draw them on the image.
 
+## Automatic calibration (roadmap stage 1)
+`static/pitch.js` calibrates a broadcast frame by itself: grass mask, thin bright line pixels, Hough lines, search over which line is which, refinement, goal posts as tie-breaker. Handles appear for correction; manual calibration remains available.
+
+Evaluation: annotated SoccerNet calibration frames that show a penalty area (`stage0/fetch_testset.py`, for local testing only, not committed), `stage0/to_rgba.py` then `node stage0/eval_pitch.js <dir> out.json`. The error is the distance in metres from annotated line points to the corresponding template line; a frame passes when the median is at most 1 m.
+
 ## Pass into space (experimental)
 The button under the table searches a grid of targets in the attacking half for the best ground pass into space; the "check a point" tool evaluates one tapped spot. It rests on unfitted assumptions (everyone starts standing and runs at the same speed) and is separate from the Decision Score (amendment S).
 

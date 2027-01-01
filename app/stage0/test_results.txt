@@ -1,0 +1,2 @@
+frames 60; a fit returned 60; median error <= 1 m: 51 (85%); <= 2 m: 51
+marked confident: 52, of which within 1 m: 50; median of the per-frame median error among fits: 0.15 m; median time 2520 ms

@@ -157,6 +157,34 @@
     const Hinv = inv3(best.H), fraction = best.hit / Math.max(1, best.hit + best.miss);
     return { ok: true, toImage: best.H, toPitch: Hinv, fraction, explained: best.explained, posts: best.posts, hit: best.hit, confident: fraction >= 0.75 && best.hit >= 500 && best.explained >= 0.35, lines: lines.length };
   }
-  const api = { detect, proj };
+  // black borders of a screen capture (letterbox, player bars) are cut off before detection
+  function content(rgba, w, h) {
+    const dark = (x0, y0, dx, dy, n) => { let c = 0, t = 0; for (let i = 0; i < n; i += 3) { const j = 4 * ((y0 + dy * i) * w + x0 + dx * i); t++; if (rgba[j] + rgba[j + 1] + rgba[j + 2] < 75) c++; } return c > 0.85 * t; };
+    let x0 = 0, x1 = w, y0 = 0, y1 = h;
+    while (x0 < w / 3 && dark(x0, 0, 0, 1, h)) x0++; while (x1 > 2 * w / 3 && dark(x1 - 1, 0, 0, 1, h)) x1--;
+    while (y0 < h / 3 && dark(x0, y0, 1, 0, x1 - x0)) y0++; while (y1 > 2 * h / 3 && dark(x0, y1 - 1, 1, 0, x1 - x0)) y1--;
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+  function resample(rgba, w, box, W, H) {
+    const [x0, y0, bw, bh] = box, out = new Uint8ClampedArray(W * H * 4), sx = bw / W, sy = bh / H, nx = Math.max(1, Math.round(sx)), ny = Math.max(1, Math.round(sy));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let r = 0, g = 0, b = 0;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const u = x0 + Math.min(bw - 1, Math.floor((x + (i + 0.5) / nx) * sx)), v = y0 + Math.min(bh - 1, Math.floor((y + (j + 0.5) / ny) * sy)), k = 4 * (v * w + u); r += rgba[k]; g += rgba[k + 1]; b += rgba[k + 2]; }
+      const k = 4 * (y * W + x), n = nx * ny; out[k] = r / n; out[k + 1] = g / n; out[k + 2] = b / n; out[k + 3] = 255; }
+    return out;
+  }
+  const quality = r => r.fraction * (0.3 + r.explained) * Math.pow(1 + (r.posts === null ? 0.25 : r.posts), 2);     // the goal posts weigh most: UI bars in a screen capture can look like pitch lines
+  /* The entry point for a picture of any size: cut borders, try several working widths, keep the best fit. H is returned in the pixels of the input picture. */
+  function auto(rgba, w, h) {
+    const box = content(rgba, w, h); let best = null;
+    for (const W of [960, 800, 680]) {
+      const H = Math.round(box[3] * W / box[2]), r = detect(resample(rgba, w, box, W, H), W, H);
+      if (!r.ok) continue; r.q = quality(r);
+      if (!best || (r.confident && !best.confident) || (r.confident === best.confident && r.q > best.q)) { const k = box[2] / W, T = r.toImage;
+        const H2 = [T[0] * k + box[0] * T[6], T[1] * k + box[0] * T[7], T[2] * k + box[0] * T[8], T[3] * k + box[1] * T[6], T[4] * k + box[1] * T[7], T[5] * k + box[1] * T[8], T[6], T[7], T[8]];
+        best = Object.assign({}, r, { toImage: H2, toPitch: inv3(H2) }); }
+    }
+    return best || { ok: false, reason: 'no consistent pitch found' };
+  }
+  const api = { detect, auto, content, proj };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSPitch = api;
 })(typeof window !== 'undefined' ? window : globalThis);
