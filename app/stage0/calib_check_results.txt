@@ -23,3 +23,8 @@ TOTAL people {"n":90,"sure":74,"sureOk":60,"sureBad":10,"ok":61,"bad":23}
 Both unused sets together (160 frames): confidently wrong 15 -> 11, confidently right 107 -> 108. So still about 1 "sure" fit in 12 is wrong by more than 5 m.
 The check cannot see a pitch that is merely shifted along or across (the camera it implies is the same).
 Tried and rejected: letting a good height fit remove the "not sure" mark (9 of 10 right on the clips where the limits were picked, 0 of 7 on new ones).
+
+"Borderline" note on the still page (confident, but explained < 0.5 and fraction < 0.9), frames 7 and 12 of every 15:
+on 9 clips (used to pick the rule): flagged 23, wrong 14; other confident fits 122, wrong 6.
+on 11 other clips:                   flagged 16, wrong 2;  other confident fits 108, wrong 3.
+Used only as a message asking to check the lines; nothing is rejected by it (11 of the 16 flagged on the second set were right).

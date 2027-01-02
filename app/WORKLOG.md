@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Still page: a "check the lines" note on confident fits that explain few of the lines (wrong 16 of 39 such, against 9 of 230 others; much weaker on clips not used to pick it).
 - A picture the browser cannot open (corrupt, HEIC) now says so; before, nothing happened.
 - Manual calibration with 5 points warns when the clicks contradict each other (synthetic camera: a swapped or misplaced point is caught about 80-100% of the time; clicks within 6 px raise it 0-6% of the time). The 4-point options cannot be checked this way.
 - Manual calibration has a midfield option (centre circle + halfway line, 5 clicks); before, every option needed a penalty area, and wide midfield views are where automatic calibration fails most.
