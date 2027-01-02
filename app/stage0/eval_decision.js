@@ -10,7 +10,8 @@ async function* frames() { const p = spawn('ffmpeg', ['-v', 'error', '-framerate
 // the app's own analysis of the clip (slow, so cached)
 async function analyse() {
   const cache = path.join(cacheDir, path.basename(dir) + '.json'); if (fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache));
-  const sess = await ort.InferenceSession.create(model), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
+  const sess = await ort.InferenceSession.create(model), run = async (d, h, w) => (await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', d, [1, 3, h, w]) }))[sess.outputNames[0]].data;
+  if (process.env.TILE) S.CFG.tile = [+process.env.TILE, +process.env.TILE];     // 640 for the larger detector (give a fresh cache dir)
   const out = []; let prev = null, i = 0;
   for await (const [k, img] of frames()) {
     let cam = prev ? P.track(prev, img.data, W, H) : null; if (!cam || !cam.ok) { const a = P.auto(img.data, W, H); cam = a.ok && a.confident ? a : null; }
