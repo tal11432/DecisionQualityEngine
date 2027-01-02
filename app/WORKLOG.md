@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Manual calibration with 5 points warns when the clicks contradict each other (synthetic camera: a swapped or misplaced point is caught about 80-100% of the time; clicks within 6 px raise it 0-6% of the time). The 4-point options cannot be checked this way.
 - Manual calibration has a midfield option (centre circle + halfway line, 5 clicks); before, every option needed a penalty area, and wide midfield views are where automatic calibration fails most.
 - Tried: promoting unsure calibrations that pass the height check. Rejected (0 of 7 right on new clips). Confident fits are still wrong by more than 5 m about 1 time in 12 on unused clips.
 - Still pictures: the automatic pitch calibration is checked against the height of the detected people and redone with them as a guide (stage0/calib_check_results.txt). On new clips, confidently-wrong fits 3 -> 1 of 70 frames; on the development clips 14 -> 6 of 100. Video analysis uses it too (camera samples over 5 m wrong 15 -> 11 of 210); so does live mode (one 49 m-wrong recommendation removed, one good one lost, on 6 clips).

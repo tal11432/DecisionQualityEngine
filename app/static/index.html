@@ -318,7 +318,9 @@ document.getElementById('setup').ontoggle=e=>{adjusting=e.target.open&&imode();d
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
   const h=calSolve(calPts,P),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
-  calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;autoFit=null;calWarn=false;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
+  calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;autoFit=null;calWarn=false;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';{const q=presetFor(preset0),off=Math.max(...calPts.map((c,n)=>{const b=ap(hi,q.pts[n]);return Math.hypot(b[0]-c[0],b[1]-c[1])}));     // with 5 points or more, clicks that cannot all be true leave a gap
+    if(off>img.width*0.018)m.textContent='⚠ הנקודות שסימנתם לא מתיישבות זו עם זו (פער של '+Math.round(off)+' פיקסלים): כנראה אחת נלחצה במקום אחר או שלא לפי הסדר. בדקו את הקווים, וכדאי להתחיל את הכיול מחדש.';}
+  calPts=[];res=null;render();changed()}
 document.getElementById('side').onchange=e=>{
   const shown=p=>p&&P2C(p),carrier=shown(S.carrier),mates=S.mates.map(shown),opps=S.opps.map(shown),gk=shown(S.gk),wasImage=imode();   // keep the marks where the user put them
   leftGoal=e.target.value==='left';
