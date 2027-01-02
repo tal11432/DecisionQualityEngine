@@ -95,7 +95,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
     <div id="spaceout" style="margin-top:6px"></div>
   </div>
 <p class="mute">לחיצה על שורה בטבלה מציגה את האפשרות על התמונה (אפשר כמה שורות); לחיצה נוספת מסתירה אותה.</p>
-  <p class="mute" style="border-top:1px solid var(--line);padding-top:8px">הציון: 25 = אפשרות שלא משנה כלום בציפייה, 100 = לפחות 0.70 xG, 0 = עלות של 0.231 xG. הציון <b>מאומת רק בשליש ההתקפי</b> (x ≥ 80); בשאר המגרש קראו את הסדר ולא את המספרים. אפשרויות: בעיטה (מ-x ≥ 60) ומסירות קרקע של 3–40 מ' לחברים שסומנו. לא נבחנות: נשיאה, כדור גבוה, כדור עומק, מרכז, כדרור. ערכי מסירה אופטימיים: הם מניחים שמקבל הכדור בועט מיד. בבדיקה על נתוני משחקים (שליש התקפי) הערך החזוי של ההחלטות היה גבוה בכ-31% ממה שקרה בפועל. לא נבדק על ידי מומחים. המודלים אומנו על נתוני StatsBomb הפתוחים (ייחוס: StatsBomb). כל החישוב מתבצע בדפדפן שלכם; שום דבר לא נשלח ולא נשמר.</p>
+  <p class="mute" style="border-top:1px solid var(--line);padding-top:8px">הציון: 25 = אפשרות שלא משנה כלום בציפייה, 100 = לפחות <bdi dir="ltr">0.70 xG</bdi>, 0 = עלות של <bdi dir="ltr">0.231 xG</bdi>. הציון <b>מאומת רק בשליש ההתקפי</b> (x ≥ 80); בשאר המגרש קראו את הסדר ולא את המספרים. אפשרויות: בעיטה (מ-x ≥ 60) ומסירות קרקע של 3–40 מ' לחברים שסומנו. לא נבחנות: נשיאה, כדור גבוה, כדור עומק, מרכז, כדרור. ערכי מסירה אופטימיים: הם מניחים שמקבל הכדור בועט מיד. בבדיקה על נתוני משחקים (שליש התקפי) הערך החזוי של ההחלטות היה גבוה בכ-31% ממה שקרה בפועל. לא נבדק על ידי מומחים. המודלים אומנו על נתוני StatsBomb הפתוחים (ייחוס: StatsBomb). כל החישוב מתבצע בדפדפן שלכם; שום דבר לא נשלח ולא נשמר.</p>
 </aside>
 </main>
 <script src="models.js"></script>
@@ -347,11 +347,11 @@ function render(){const msg=document.getElementById('msg'),tb=document.getElemen
   res.warnings.forEach(t=>{const d=document.createElement('div');d.className='warn';d.textContent='⚠ '+heb(t);w.appendChild(d)});
   // 0.08 xG is a product choice (about the share of decisions the verdict flagged before the pass value changed), not something measured: see app/WORKLOG.md
   if(res.options.length>=2){const d=res.options[0].q-res.options[1].q,v=document.createElement('div');v.className='mute';v.style.fontWeight='600';
-    v.textContent=d<0.08?`פסק דין: שתי האפשרויות הראשונות קרובות (הפרש ${d.toFixed(3)} xG, פחות מ-0.08).`:`פסק דין: האפשרות הראשונה טובה משמעותית מהשנייה (הפרש ${d.toFixed(3)} xG).`;w.appendChild(v)}
+    v.textContent=d<0.08?`פסק דין: שתי האפשרויות הראשונות קרובות (הפרש \u2066${d.toFixed(3)} xG\u2069, פחות מ-0.08).`:`פסק דין: האפשרות הראשונה טובה משמעותית מהשנייה (הפרש \u2066${d.toFixed(3)} xG\u2069).`;w.appendChild(v)}
   tb.hidden=!res.options.length;const body=tb.querySelector('tbody');body.innerHTML='';
   res.options.forEach((o,i)=>{const tr=document.createElement('tr');
     const name=o.kind==='shot'?'בעיטה':`מסירה ${o.dist_m.toFixed(0)} מ'`+(o.status.startsWith('DOUBT')?' (נבדל בספק)':'');
-    const det=o.kind==='shot'?`<div class="mute" style="font-size:12px">מרחק ${o.dist_m.toFixed(0)} מ', זווית ${o.angle_deg.toFixed(0)}°, ${o.n_tri} מגינים במשולש הבעיטה, שוער ${o.gk_m.toFixed(0)} מ' מהשער</div>`:(o.recv!=null&&o.recv>o.chain?`<div class="mute" style="font-size:12px">המקבל מגיע למצב של ${o.recv.toFixed(2)} xG</div>`:'');
+    const det=o.kind==='shot'?`<div class="mute" style="font-size:12px">מרחק ${o.dist_m.toFixed(0)} מ', זווית ${o.angle_deg.toFixed(0)}°, ${o.n_tri} מגינים במשולש הבעיטה, שוער ${o.gk_m.toFixed(0)} מ' מהשער</div>`:(o.recv!=null&&o.recv>o.chain?`<div class="mute" style="font-size:12px">המקבל מגיע למצב של \u2066${o.recv.toFixed(2)} xG\u2069</div>`:'');
     tr.className=picked.has(key(o))?'sel':'';
     tr.innerHTML=`<td>${o.rank}</td><td>${name}${det}${o.counter_assumed?' <span title="הנחה מסומנת A1">†</span>':''}</td><td><span class="sc" style="color:${scoreColor(o.score)}">${o.score}</span>${o.score_alt!==undefined&&o.score_alt!==o.score?`<div class="mute" style="font-size:11px;direction:rtl" title="הערך אם השחקנים השוכבים אינם משפיעים כלל">בלי השוכבים: ${o.score_alt}</div>`:''}</td><td>${o.q.toFixed(3)}${o.q_alt!==undefined&&o.q_alt.toFixed(3)!==o.q.toFixed(3)?`<div class="mute" style="font-size:11px">${o.q_alt.toFixed(3)}</div>`:''}</td><td>${o.kind==='shot'?'xG '+o.xg.toFixed(2):Math.round(o.xp*100)+'%'}</td>`;
     tr.onpointerenter=e=>{if(e.pointerType==='mouse'){sel=i;draw()}};tr.onpointerleave=e=>{if(e.pointerType==='mouse'){sel=-1;draw()}};tr.onclick=()=>{const k=key(o);picked.has(k)?picked.delete(k):picked.add(k);tr.classList.toggle('sel',picked.has(k));draw()};body.appendChild(tr)});

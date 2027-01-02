@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Hebrew text: numbers with "xG" no longer come out scrambled inside right-to-left sentences.
 - The detector models are kept in the browser database: no second 101 MB download, also for a page opened from a file (checked).
 - Carrier after one tap with the larger detector: 71 -> 79 right of 91.
 - Video page: the larger detector too, default on a computer (same best option 73/91 against 52/91; 4 s clip 57 -> 90 s). Live keeps the small one.
