@@ -7,3 +7,14 @@ So an unsure calibration is usually far off. Since then the picture page warns a
 Same best option as with the annotated positions: 34 of 63 answered (32 of 50 when confident); advice lost over 10 points: 2.
 Keeper (64): none in view 51, right 3, invented 7, missed 2, wrong place 1.
 (The clips are long wide shots; screenshots the user chooses, around the penalty area, have more lines and should calibrate more often.)
+
+Larger person detector for still pictures (YOLOX-M 640x640, the authors' release file), same 72 moments, nothing else changed or tuned, 2027-01-02:
+                                                       small (was)     large
+  same best option as with annotated positions          34 of 63       48 of 69
+    of these, confident calibration                     32 of 50       45 of 55
+  carrier not detected                                   8              3
+  annotated people not shown (confident calibration)   135 of 687      64 of 755
+  shown with nobody there (confident calibration)       59 of 611      63 of 754
+  advice lost over 10 points                             2              2
+  browser (4 cores, local server): about 9 s per picture including the first load; 20 s opened from a file.
+The video and live pages keep the small model (speed).

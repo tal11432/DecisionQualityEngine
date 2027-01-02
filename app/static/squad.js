@@ -2,8 +2,9 @@
    Pure JavaScript; the model is injected as `run(Float32Array, H, W) -> Promise<Float32Array>` so the same code runs in the browser (onnxruntime-web) and in node (evaluation).
    Input picture: {data: RGBA bytes, w, h}. `calib` (optional): {toPitch: 3x3 image -> metres in the attacking frame, confident} from pitch.js; people are filtered by pitch bounds only when it is confident. Nothing here was fitted; settings were chosen on data/playerset/valid. */
 (function (root) {
-  const TW = 416, TH = 544;
-  const CFG = { workWidth: 1600, personConf: 0.25, oddShirt: 16, otherShirt: 34, cap: 30, nmsIou: 0.55, nmsIn: 0.8, grass: 0.25, doubt: 0.7 };
+  // the detector's input: 416x544 for the small model (video, live), 640x640 for the larger one the picture page can use
+  let TW = 416, TH = 544;
+  const CFG = { tile: [416, 544], workWidth: 1600, personConf: 0.25, oddShirt: 16, otherShirt: 34, cap: 30, nmsIou: 0.55, nmsIn: 0.8, grass: 0.25, doubt: 0.7 };
 
   // bilinear sample of the source window (sx, sy, sw, sh) into the model's BGR tensor; outside the picture stays grey
   function tensor(img, sx, sy, sw, sh) {
@@ -17,7 +18,7 @@
   let grid = null;
   function makeGrid() { const g = []; for (const s of [8, 16, 32]) for (let y = 0; y < TH / s; y++) for (let x = 0; x < TW / s; x++) g.push([x, y, s]); return g; }
   async function infer(img, run, sx, sy, sw, sh, out) {
-    const o = await run(tensor(img, sx, sy, sw, sh), TH, TW), kx = sw / TW, ky = sh / TH; grid = grid || makeGrid();
+    const o = await run(tensor(img, sx, sy, sw, sh), TH, TW), kx = sw / TW, ky = sh / TH; if (!grid) grid = makeGrid();
     for (let i = 0; i < grid.length; i++) { const p = i * 85, obj = o[p + 4]; if (obj < 0.02) continue; const person = obj * o[p + 5];
       if (person < CFG.personConf) continue; const g = grid[i], cx = (o[p] + g[0]) * g[2], cy = (o[p + 1] + g[1]) * g[2], bw = Math.exp(o[p + 2]) * g[2], bh = Math.exp(o[p + 3]) * g[2];
       const box = [sx + (cx - bw / 2) * kx, sy + (cy - bh / 2) * ky, sx + (cx + bw / 2) * kx, sy + (cy + bh / 2) * ky];
@@ -69,6 +70,7 @@
   }
 
   async function analyze(img, run, calib, onStatus, fixedCentres) {
+    const [tw, th] = CFG.tile; if (tw !== TW || th !== TH) { TW = tw; TH = th; grid = null; }
     const k = CFG.workWidth / img.w, sw = TW / k, sh = TH / k, out = { people: [] };
     const xs = [], ys = [], steps = (len, size) => { const n = Math.max(1, Math.ceil((len - size * 0.15) / (size * 0.85))), a = []; for (let i = 0; i < n; i++) a.push(n === 1 ? (len - size) / 2 : i * (len - size) / (n - 1)); return a; };
     xs.push(...steps(img.w, sw)); ys.push(...steps(img.h, sh));

@@ -76,7 +76,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
     <button class="tool" data-t="target">🎯 בדוק נקודה</button>
     <button class="tool" data-t="del">✕ מחק</button>
     <button class="s" id="clear">נקה הכול</button>
-    <label><input type="checkbox" id="auto_det" checked> זיהוי אוטומטי של השחקנים</label><button class="s" id="findall">זהה שחקנים</button><span id="dstat" class="mute"></span>
+    <label><input type="checkbox" id="auto_det" checked> זיהוי אוטומטי של השחקנים</label><label title="מוצא יותר שחקנים; הורדה של 101 MB בפעם הראשונה"><input type="checkbox" id="fine_det"> זיהוי מדויק</label><button class="s" id="findall">זהה שחקנים</button><span id="dstat" class="mute"></span>
   </div>
   <div id="wrap"><canvas id="cv" width="1200" height="800"></canvas></div>
   <div id="zoombar"><button class="s" id="zin">הגדל +</button><button class="s" id="zout">הקטן −</button><button class="s" id="zfit">תצוגה מלאה</button><button class="s" id="savepic">שמור תמונה</button><span class="mute" id="zlab"></span></div>
@@ -239,7 +239,10 @@ function turnAround(){const F=[[-1,0,120],[0,-1,80],[0,0,1]],mul=(a,b)=>a.map(r=
 const stat=t=>{document.getElementById('dstat').textContent=t};
 const toMark=q=>{const v=C2P(canvasFromImg(q));return v[0]>-3&&v[0]<123&&v[1]>-3&&v[1]<83?clampP(v):null};
 async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=null;
-  try{const sess=await DSDetect.load(stat);const run=async(d,th,tw)=>(await sess.run({input:new ort.Tensor('float32',d,[1,3,th,tw])})).output.data;
+  try{let sess=null,tile=[416,544],fell='';
+    if(document.getElementById('fine_det').checked)try{sess=await DSDetect.loadAccurate(stat);tile=DSDetect.accurateTile}catch(e){console.warn('accurate model failed',e);fell=' (הזיהוי המדויק לא נטען; נעשה שימוש ברגיל.)'}
+    if(!sess)sess=await DSDetect.load(stat);
+    DSSquad.CFG.tile=tile;const run=async(d,th,tw)=>(await sess.run({[sess.inputNames[0]]:new ort.Tensor('float32',d,[1,3,th,tw])}))[sess.outputNames[0]].data;
     const w=Math.min(1920,img.width),hh=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(img,0,0,w,hh);const k=img.width/w;
     let cal=null;if(imode()){const sx=105/120,sy=68/80;cal={confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}}
     const pic={data:g.getImageData(0,0,w,hh).data,w,h:hh},r=await DSSquad.analyze(pic,run,cal,stat);if(mine!==img)return;
@@ -247,7 +250,7 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     if(mine!==img)return;
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
     if(r.doubt){document.getElementById('setup').open=true;document.getElementById('calmsg').textContent='⚠ המגרש כנראה לא זוהה נכון: לפי הקווים רבים מהשחקנים עומדים מחוץ למגרש. גררו את הריבועים הכתומים או לחצו "כיול ידני".';}
-    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור לא זוהה בבירור).${calWarn?' ⚠ זיהוי המגרש לא בטוח: תקנו קודם את הקווים.':''}${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
+    stat(squad.list.length?`נמצאו ${squad.list.length} אנשים. הקישו על מחזיק הכדור (הכדור לא זוהה בבירור).${fell}${calWarn?' ⚠ זיהוי המגרש לא בטוח: תקנו קודם את הקווים.':''}${r.doubt?' ⚠ לפי קווי המגרש המסומנים רבים מהם עומדים מחוץ למגרש: כנראה הכיול שגוי. בדקו את הקווים, ושוער לא סומן.':''}`:'לא נמצאו שחקנים בתמונה.');if(!squad.list.length)squad=null;
     // the ball is clearly at one person's feet: mark everything at once; a tap with the carrier tool on someone else redoes it
     if(squad&&!calWarn&&guess!==null&&!S.carrier&&squad.list[guess].team!==null&&squad.list[guess].role!=='gk'&&toMark(squad.list[guess].img)){const keep={list:squad.list.slice(),centres:squad.centres,waiting:null};applySquad(guess,squad.list[guess].team);redo=keep;
       stat('נראה שהכדור אצל השחקן המסומן בצהוב, וסומן הכול. אם לא: בחרו "מחזיק הכדור" והקישו על השחקן הנכון.')}draw()}
@@ -270,6 +273,8 @@ function drawSquad(u){if(!squad)return;for(const p of squad.list){const q=canvas
 // marks stay on the same picture points when the calibration changes
 function remap(oldHi){const move=v=>{if(!v)return v;const n=clampP(ap(Hc,ap(oldHi,v)));if(v.down)n.down=true;return n};S.carrier=move(S.carrier);S.gk=move(S.gk);S.mates=S.mates.map(move);S.opps=S.opps.map(move)}
 document.getElementById('findall').onclick=()=>findSquad();
+// the larger model by default on a computer, not on a phone (download and memory)
+document.getElementById('fine_det').checked=!matchMedia('(pointer:coarse)').matches;
 document.getElementById('savepic').onclick=()=>{cv.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='decision-score.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})};
 // ---- calibration
 // automatic calibration (pitch.js): returns the visible goal at X=105 m, Y to the attacker's right; here that becomes pitch units (120 x 80) and four draggable handles

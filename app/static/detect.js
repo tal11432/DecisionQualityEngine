@@ -3,6 +3,8 @@
    Override for offline use or tests: window.DS_DETECT_CONFIG = { ortBase, modelUrl } before this script. */
 (function (root) {
   const CFG = Object.assign({ ortBase: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/', modelUrl: 'https://huggingface.co/cj-mills/yolox-coco-baseline-onnx/resolve/main/coco-yolox_s.onnx' }, root.DS_DETECT_CONFIG || {});
+  // a second, larger model for still pictures: YOLOX-M, byte for byte the file of the authors' release 0.1.1rc0 (sha256 21ff6cfd...), Apache-2.0
+  const ACCURATE = { url: 'https://huggingface.co/hr16/yolox-onnx/resolve/a124b32c3b7c5cebda1c7cd96178f0f9d2050125/yolox_m.onnx', tile: [640, 640] };
   const W = 416, H = 544, SCALE = 2;                         // the crop around the click is (W/SCALE x H/SCALE) = 208 x 272 source pixels, upscaled 2x (players in broadcast frames are small)
   let session = null, loading = null, grid = null;
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('failed to load ' + src)); document.head.appendChild(s); }); }
@@ -11,13 +13,33 @@
     for (const s of [8, 16, 32]) { const h = H / s, w = W / s; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { gx.push(x); gy.push(y); st.push(s); } }
     return { gx, gy, st, n: gx.length };
   }
+  // the inference runtime, loaded once
+  async function runtime(onStatus) {
+    onStatus && onStatus('טוען את מנוע הזיהוי...');
+    const gpu = !!(root.navigator && root.navigator.gpu) && !!CFG.preferGpu;
+    if (!root.ort) await loadScript(CFG.ortBase + (gpu ? 'ort.webgpu.min.js' : 'ort.min.js'));
+    root.ort.env.wasm.wasmPaths = CFG.ortBase; root.ort.env.wasm.numThreads = root.crossOriginIsolated ? Math.min(6, (root.navigator.hardwareConcurrency || 4)) : 1;     // several cores only when server.py sends the isolation headers
+  }
+  // a large model is kept in the browser's cache storage where there is one (not for a page opened from a file)
+  async function modelBytes(url) {
+    let store = null; try { store = await root.caches.open('ds-models'); const hit = await store.match(url); if (hit) return new Uint8Array(await hit.arrayBuffer()); } catch (e) { store = null; }
+    const res = await root.fetch(url); if (!res.ok) throw new Error('failed to fetch the model: ' + res.status);
+    if (store) try { await store.put(url, res.clone()); } catch (e) { /* no room: download again next time */ }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  let accurate = null;
+  async function loadAccurate(onStatus) {
+    if (!accurate) accurate = (async () => {
+      await runtime(onStatus); onStatus && onStatus('מוריד את מודל הזיהוי המדויק (101 MB, פעם אחת)...');
+      const s = await root.ort.InferenceSession.create(await modelBytes(CFG.accurateUrl || ACCURATE.url), { executionProviders: ['wasm'] }); CFG.backend = 'wasm'; return s;
+    })().catch(e => { accurate = null; throw e; });
+    return accurate;
+  }
   async function load(onStatus) {
     if (session) return session;
     if (!loading) loading = (async () => {
-      onStatus && onStatus('טוען את מנוע הזיהוי...');
       const gpu = !!(root.navigator && root.navigator.gpu) && !!CFG.preferGpu;
-      if (!root.ort) await loadScript(CFG.ortBase + (gpu ? 'ort.webgpu.min.js' : 'ort.min.js'));
-      root.ort.env.wasm.wasmPaths = CFG.ortBase; root.ort.env.wasm.numThreads = root.crossOriginIsolated ? Math.min(6, (root.navigator.hardwareConcurrency || 4)) : 1;     // several cores only when server.py sends the isolation headers
+      await runtime(onStatus);
       onStatus && onStatus('מוריד את מודל הזיהוי (36 MB, פעם אחת)...');
       if (CFG.worker && !gpu && /^https?:/.test(root.location ? root.location.protocol : '')) root.ort.env.wasm.proxy = true;     // not possible for a page opened from a file
       try { session = await root.ort.InferenceSession.create(CFG.modelUrl, { executionProviders: gpu ? ['webgpu', 'wasm'] : ['wasm'] }); CFG.backend = gpu ? 'webgpu' : 'wasm'; }
@@ -44,7 +66,7 @@
   async function ballNet(onStatus) {
     if (ballSession) return ballSession;
     if (!root.DS_BALL_NET) return null;
-    await load(onStatus);
+    await runtime(onStatus);
     const bytes = Uint8Array.from(root.atob(root.DS_BALL_NET), c => c.charCodeAt(0));
     return (ballSession = await root.ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] }));
   }
@@ -78,5 +100,5 @@
     const w = b[2] - b[0], h = b[3] - b[1], lying = w > 1.2 * h;
     return { foot: lying ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, b[3]], box: b, lying, score: b[4] };
   }
-  root.DSDetect = { snapToFeet, detectAround, load, ballNet, why, config: CFG };
+  root.DSDetect = { snapToFeet, detectAround, load, loadAccurate, accurateTile: ACCURATE.tile, ballNet, why, config: CFG };
 })(typeof window !== 'undefined' ? window : globalThis);
