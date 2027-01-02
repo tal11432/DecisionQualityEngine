@@ -14,9 +14,11 @@ async function analyse() {
   if (process.env.TILE) S.CFG.tile = [+process.env.TILE, +process.env.TILE];     // 640 for the larger detector (give a fresh cache dir)
   const out = []; let prev = null, i = 0;
   for await (const [k, img] of frames()) {
-    let cam = prev ? P.track(prev, img.data, W, H) : null; if (!cam || !cam.ok) { const a = P.auto(img.data, W, H); cam = a.ok && a.confident ? a : null; }
+    let cam = prev ? P.track(prev, img.data, W, H) : null, fresh = null; if (!cam || !cam.ok) { const a = P.auto(img.data, W, H); cam = fresh = a.ok && a.confident ? a : null; }
+    let r = null;
+    if (cam && (fresh || i % 2 === 0)) r = await S.analyze(img, run, boxes => { if (fresh && !process.env.NOCHECK) { const g = P.recheck(img.data, W, H, fresh, boxes); cam = g.ok && g.confident ? g : null; } return cam && { toPitch: cam.toPitch, confident: true }; }, null, null);
     const entry = { k, toImage: cam ? cam.toImage : null, toPitch: cam ? cam.toPitch : null }; prev = cam ? cam.toImage : prev;
-    if (cam && i % 2 === 0) { const r = await S.analyze(img, run, { toPitch: cam.toPitch, confident: true }, null, null); entry.players = r.players.map(p => ({ foot: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color })); }
+    if (cam && r && i % 2 === 0) entry.players = r.players.map(p => ({ foot: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color }));
     out.push(entry); i++;
   }
   fs.writeFileSync(cache, JSON.stringify(out)); return out;

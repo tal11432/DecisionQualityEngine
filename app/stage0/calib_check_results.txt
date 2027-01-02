@@ -11,3 +11,8 @@ TOTAL people {"n":70,"sure":54,"sureOk":48,"sureBad":1,"ok":58,"bad":6}
 
 Headless browser with the real detector, 4 frames of the second set: median errors 2.0, 0.8, 0.1, 0.7 m, no errors.
 All sequences come from matches of one league; how often a screenshot is a wide view without a penalty area (where most failures are) changes these numbers a lot.
+
+Video analysis with the same check on every calibration made from scratch (node app/stage0/eval_decision.js, NOCHECK=1 for before; small detector, the 8 unused clips):
+camera samples (210) within 2 m: 133 -> 136; over 5 m: 15 -> 11; no calibration: 39 -> 39.
+recommendation (42 moments): answered 33 -> 33, same best option 27 -> 25 (the drop is in one clip with 6 moments, whose camera got better), lost > 10 points 1 -> 1.
+Only 2 of the 8 clips were affected at all.

@@ -53,11 +53,16 @@
         const t = from + i * STEP; await seek(t); scr.draw(g, vid, W, H); const px = g.getImageData(0, 0, W, H).data, img = { data: px, w: W, h: H };
         const s = DSBall.small(img, 8); let cut = false; if (small) { guess = DSBall.cameraShift(small, s, guess); cut = DSBall.change(small, s, guess) > DSLive.CFG.cut; } small = s;
         if (cut || !shot) { newShot(t); guess = [0, 0]; }
-        let cam = null; if (!DSVideo.notPlay(img)) { cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = a.ok && a.confident ? a : null;     // an unsure fit gives confident-looking nonsense: better none
-          if (cam && prevToPitch && DSVideo.flipped(prevToPitch, cam.toPitch, W, H, DSPitch.proj)) { newShot(t); prev = null; } } }
+        let cam = null, fresh = null; if (!DSVideo.notPlay(img)) { cam = prev ? DSPitch.track(prev, px, W, H) : null; if (!cam || !cam.ok) { const a = DSPitch.auto(px, W, H); cam = fresh = a.ok && a.confident ? a : null; } }     // an unsure fit gives confident-looking nonsense: better none
+        let r = null;
+        if (cam && (fresh || i % DETECT_EVERY === 0)) {
+          // a fit made from scratch is also checked against the size of the people before anything is built on it
+          const check = boxes => { if (fresh) { const again = DSPitch.recheck(px, W, H, fresh, boxes); cam = again.ok && again.confident ? again : null; } return cam && { toPitch: cam.toPitch, confident: true }; };
+          r = await DSSquad.analyze(img, run, check, null, null);
+        }
+        if (fresh && cam && prevToPitch && DSVideo.flipped(prevToPitch, cam.toPitch, W, H, DSPitch.proj)) { newShot(t); prev = null; }
         const entry = { t, cut, toImage: cam ? cam.toImage : null, toPitch: cam ? cam.toPitch : null }; cams.push(entry); prev = cam ? cam.toImage : prev; prevToPitch = cam ? cam.toPitch : cut || shot.from === t ? null : prevToPitch;
-        if (cam && i % DETECT_EVERY === 0) {
-          const r = await DSSquad.analyze(img, run, { toPitch: cam.toPitch, confident: true }, null, null);
+        if (cam && r && i % DETECT_EVERY === 0) {
           if (DSVideo.closeUp(r.players, H)) { entry.toImage = entry.toPitch = null; }
           else { const toM = p => { const q = DSPitch.proj(cam.toPitch, p[0], p[1]); return [q[0], q[1]]; };
             DSVideo.link(shot.state, t, r.players.map(p => ({ p: toM(p.foot), f: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color })), p => DSPitch.proj(cam.toImage, p[0], p[1])); }
