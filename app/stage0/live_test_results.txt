@@ -4,3 +4,6 @@ crowd: cuts seen 1; analyses {"notPlay":2}; with a recommendation 0; ball right 
 close-up: cuts seen 1; analyses {"noPitch":2}; with a recommendation 0; ball right -; recommendation left on screen at the end: no
 black: cuts seen 1; analyses {"notPlay":2}; with a recommendation 0; ball right -; recommendation left on screen at the end: no
 SNGS-116: cuts seen 1; analyses {"noCarrier":2,"ok":6}; with a recommendation 6; ball right 99%; recommendation left on screen at the end: yes; defending team found no, evidence -3.6; direction right 1, wrong 0 (carrier is left, goal defended by right, said away=false)
+
+Live engine with the height check on fresh calibrations (2027-01; CLIPS=a,b node app/stage0/eval_live.js, 6 unused clips):
+in one clip the check removed a recommendation drawn on a pitch 49 m wrong, and also one that was good (0.2 m); the other five clips were unchanged.

@@ -27,12 +27,16 @@
       if (V.notPlay(img)) { e.result = null; e.status = 'notPlay'; return; }
       const mine = shot, frame = img, at = t, moved = shift.slice();
       let cam = mine.cam ? P.track(mine.cam.toImage, frame.data, frame.w, frame.h) : null;
-      if (!cam || !cam.ok) { const a = P.auto(frame.data, frame.w, frame.h); cam = a.ok && a.confident ? a : null;
-        if (cam && mine.cam && V.flipped(mine.cam.toPitch, cam.toPitch, frame.w, frame.h, P.proj)) { mine.state.tracks = []; mine.balls = []; mine.keys = []; mine.manual = null; } }
+      let fresh = null;
+      if (!cam || !cam.ok) { const a = P.auto(frame.data, frame.w, frame.h); cam = fresh = a.ok && a.confident ? a : null; }
       if (mine !== shot) return;                     // a cut happened meanwhile
       if (!cam) { e.status = 'noPitch'; e.result = null; return; }
-      const r = await S.analyze(frame, run, { toPitch: cam.toPitch, confident: true }, null, e.match.centres);
+      // a fit made from scratch is also checked against the size of the people before anything is built on it
+      const check = boxes => { if (fresh) { const g = P.recheck(frame.data, frame.w, frame.h, fresh, boxes); cam = g.ok && g.confident ? g : null; } return cam && { toPitch: cam.toPitch, confident: true }; };
+      const r = await S.analyze(frame, run, check, null, e.match.centres);
       if (mine !== shot) return;
+      if (!cam) { e.status = 'noPitch'; e.result = null; return; }
+      if (fresh && mine.cam && V.flipped(mine.cam.toPitch, cam.toPitch, frame.w, frame.h, P.proj)) { mine.state.tracks = []; mine.balls = []; mine.keys = []; mine.manual = null; }
       if (r.players.length < CFG.minPlayers || V.closeUp(r.players, frame.h)) { e.status = 'notPlay'; e.result = null; return; }
       mine.cam = { toImage: cam.toImage, toPitch: cam.toPitch, shift: moved }; mine.at = at;
       V.link(mine.state, at, r.players.map(p => { const q = P.proj(cam.toPitch, p.foot[0], p.foot[1]); return { p: [q[0], q[1]], f: p.foot, h: p.box[3] - p.box[1], down: p.down, color: p.color }; }), p => P.proj(cam.toImage, p[0], p[1]));
