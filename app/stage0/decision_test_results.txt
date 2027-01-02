@@ -24,3 +24,6 @@ Larger person detector in the video analysis (TILE=640 with yolox_m), same 20 cl
   people shown that no annotated person is near          78 of 971      74 of 1194
   annotated people not shown                            151 of 1044     75 of 1195
   browser, 4 s clip, 4 cores through server.py           57 s           90 s
+
+Checked again with the larger detector (cached analyses): holding a lost track 0.3 s is still better than 0.6 s (same best 73 vs 68, lost over 10 points 0 vs 3);
+carrier right / wrong / none after one tap: small 71/3/17, large 79/3/9; with no tap: small 58/5/28, large 63/7/21.

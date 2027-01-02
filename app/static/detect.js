@@ -1,5 +1,5 @@
 /* Automatic person detection around a clicked point (snap to the feet): YOLOX-S (Apache-2.0, COCO, input 416x544) run with onnxruntime-web in the browser.
-   The model (36 MB) and the runtime are fetched from the URLs below the first time it is used and cached by the browser; nothing about the image is sent anywhere (the model is downloaded, the inference runs locally).
+   The model (36 MB) and the runtime are fetched from the URLs below the first time it is used; the model is kept in the browser's database and the runtime in its cache; nothing about the image is sent anywhere (the model is downloaded, the inference runs locally).
    Override for offline use or tests: window.DS_DETECT_CONFIG = { ortBase, modelUrl } before this script. */
 (function (root) {
   const CFG = Object.assign({ ortBase: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/', modelUrl: 'https://huggingface.co/cj-mills/yolox-coco-baseline-onnx/resolve/main/coco-yolox_s.onnx' }, root.DS_DETECT_CONFIG || {});
@@ -20,12 +20,15 @@
     if (!root.ort) await loadScript(CFG.ortBase + (gpu ? 'ort.webgpu.min.js' : 'ort.min.js'));
     root.ort.env.wasm.wasmPaths = CFG.ortBase; root.ort.env.wasm.numThreads = root.crossOriginIsolated ? Math.min(6, (root.navigator.hardwareConcurrency || 4)) : 1;     // several cores only when server.py sends the isolation headers
   }
-  // a large model is kept in the browser's cache storage where there is one (not for a page opened from a file)
+  // the models are kept in the browser's database (it works for a page opened from a file too, where the ordinary cache does not hold them)
+  const idb = (mode, work) => new Promise((res, rej) => { const o = root.indexedDB.open('ds-models', 1); o.onupgradeneeded = () => o.result.createObjectStore('m'); o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const tx = o.result.transaction('m', mode), q = work(tx.objectStore('m')); tx.oncomplete = () => { o.result.close(); res(q.result); }; tx.onerror = tx.onabort = () => { o.result.close(); rej(tx.error); }; }; });
   async function modelBytes(url) {
-    let store = null; try { store = await root.caches.open('ds-models'); const hit = await store.match(url); if (hit) return new Uint8Array(await hit.arrayBuffer()); } catch (e) { store = null; }
+    try { const hit = await idb('readonly', st => st.get(url)); if (hit) return new Uint8Array(hit); } catch (e) { /* no database: download */ }
     const res = await root.fetch(url); if (!res.ok) throw new Error('failed to fetch the model: ' + res.status);
-    if (store) try { await store.put(url, res.clone()); } catch (e) { /* no room: download again next time */ }
-    return new Uint8Array(await res.arrayBuffer());
+    const buf = await res.arrayBuffer();
+    try { await idb('readwrite', st => st.put(buf, url)); } catch (e) { /* no room or not allowed: download again next time */ }
+    return new Uint8Array(buf);
   }
   let accurate = null;
   async function loadAccurate(onStatus) {
@@ -42,8 +45,10 @@
       await runtime(onStatus);
       onStatus && onStatus('מוריד את מודל הזיהוי (36 MB, פעם אחת)...');
       if (CFG.worker && !gpu && /^https?:/.test(root.location ? root.location.protocol : '')) root.ort.env.wasm.proxy = true;     // not possible for a page opened from a file
-      try { session = await root.ort.InferenceSession.create(CFG.modelUrl, { executionProviders: gpu ? ['webgpu', 'wasm'] : ['wasm'] }); CFG.backend = gpu ? 'webgpu' : 'wasm'; }
-      catch (e) { if (!gpu) throw e; session = await root.ort.InferenceSession.create(CFG.modelUrl, { executionProviders: ['wasm'] }); CFG.backend = 'wasm'; }
+      // a fresh copy per attempt: the runtime may take the buffer over (worker)
+      const bytes = await modelBytes(CFG.modelUrl);
+      try { session = await root.ort.InferenceSession.create(bytes.slice(), { executionProviders: gpu ? ['webgpu', 'wasm'] : ['wasm'] }); CFG.backend = gpu ? 'webgpu' : 'wasm'; }
+      catch (e) { if (!gpu) throw e; session = await root.ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] }); CFG.backend = 'wasm'; }
       grid = makeGrid(); onStatus && onStatus('מודל הזיהוי מוכן'); return session;
     })().catch(e => { loading = null; throw e; });
     return loading;
