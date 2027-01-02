@@ -16,3 +16,10 @@ Video analysis with the same check on every calibration made from scratch (node 
 camera samples (210) within 2 m: 133 -> 136; over 5 m: 15 -> 11; no calibration: 39 -> 39.
 recommendation (42 moments): answered 33 -> 33, same best option 27 -> 25 (the drop is in one clip with 6 moments, whose camera got better), lost > 10 points 1 -> 1.
 Only 2 of the 8 clips were affected at all.
+
+Nine more unused sequences, 90 frames (checked after the change shipped):
+TOTAL lines {"n":90,"sure":75,"sureOk":60,"sureBad":12,"ok":61,"bad":24}
+TOTAL people {"n":90,"sure":74,"sureOk":60,"sureBad":10,"ok":61,"bad":23}
+Both unused sets together (160 frames): confidently wrong 15 -> 11, confidently right 107 -> 108. So still about 1 "sure" fit in 12 is wrong by more than 5 m.
+The check cannot see a pitch that is merely shifted along or across (the camera it implies is the same).
+Tried and rejected: letting a good height fit remove the "not sure" mark (9 of 10 right on the clips where the limits were picked, 0 of 7 on new ones).
