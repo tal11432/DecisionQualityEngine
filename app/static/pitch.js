@@ -186,7 +186,7 @@
       const wide = conicCut(Q, [0, 1, -cy]), tall = conicCut(Q, [1, 0, -cx]); if (!wide || !tall) return; const rx = Math.abs(wide[1][0] - wide[0][0]) / 2, ry = Math.abs(tall[1][1] - tall[0][1]) / 2;
       if (rx < 0.12 * w || rx > 1.2 * w || ry < 25 || rx < 1.3 * ry) return;     // the centre circle seen from the side: large and flat
       const bins = new Set(); for (const p of inl) bins.add(Math.floor((Math.atan2((p[1] - cy) / ry, (p[0] - cx) / rx) + Math.PI) / (2 * Math.PI) * 36) % 36);
-      if (bins.size >= 20) out.push({ Q, cx, cy, value: bins.size * Math.sqrt(inl.length) });
+      if (bins.size >= 16) out.push({ Q, cx, cy, value: bins.size * Math.sqrt(inl.length) });
     };
     for (let i = 0; i < comps.length; i++) { tryFit([comps[i]]); for (let j = i + 1; j < comps.length; j++) { tryFit([comps[i], comps[j]]); for (let k = j + 1; k < Math.min(comps.length, 7); k++) tryFit([comps[i], comps[j], comps[k]]); } }
     out.sort((a, b) => b.value - a.value); const kept = []; for (const e of out) if (kept.length < 3 && !kept.some(k => Math.hypot(k.cx - e.cx, k.cy - e.cy) < 20)) kept.push(e);
@@ -217,8 +217,31 @@
     }
     out.sort((a, b) => b.s - a.s); return out.slice(0, 6);
   }
-  /* rgba: Uint8 array of a w x h picture (about 960 wide works best). */
-  function detect(rgba, w, h) {
+  /* A check that does not look at the pitch lines at all: a ground mapping implies a camera (square pixels, principal point in the middle of the picture),
+     and that camera says how tall a standing person must look wherever their feet are. toImage: pitch -> picture; boxes: [x, y, w, h] of the people found.
+     Returns null when there are too few upright people to tell, else { ok, ratio (seen / expected height), spread (upper / lower quartile of it) }. */
+  function bodies(toImage, boxes, cx, cy) {
+    const up = (boxes || []).filter(b => b[3] > 1.2 * b[2]); if (up.length < 5) return null;
+    const m = []; for (let c = 0; c < 3; c++) m.push([toImage[c] - cx * toImage[6 + c], toImage[3 + c] - cy * toImage[6 + c], toImage[6 + c]]);
+    const [c1, c2, c3] = m, e = [[c1[0] * c2[0] + c1[1] * c2[1], c1[2] * c2[2]], [c1[0] ** 2 + c1[1] ** 2 - c2[0] ** 2 - c2[1] ** 2, c1[2] ** 2 - c2[2] ** 2]];
+    let num = 0, den = 0; for (const [a, b] of e) { const n = a * a + b * b || 1; num += a * b / n; den += a * a / n; }     // r1.r2 = 0 and |r1| = |r2|, for x = 1 / f^2
+    const x = -num / den; if (!(x > 0)) return { ok: false, ratio: null, spread: null };
+    const f = 1 / Math.sqrt(x), dir = v => [v[0] / f, v[1] / f, v[2]]; let r1 = dir(c1), r2 = dir(c2), t = dir(c3);
+    let k = 2 / (Math.hypot(...r1) + Math.hypot(...r2)); if (t[2] * k < 0) k = -k; [r1, r2, t] = [r1, r2, t].map(v => v.map(u => u * k));
+    const up3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+    const back = inv3(toImage), px = v => [f * v[0] / v[2] + cx, f * v[1] / v[2] + cy], ratios = [];
+    for (const b of up) {
+      const q = proj(back, b[0] + b[2] / 2, b[1] + b[3]), v = [0, 1, 2].map(i => r1[i] * q[0] + r2[i] * q[1] + t[i]); if (!(v[2] > 0)) continue;
+      // the camera's vertical axis points one of two ways, depending on which way round the pitch was put: take the one that goes up in the picture
+      const a = px(v), ends = [1.8, -1.8].map(z => px(v.map((u, i) => u + z * up3[i]))), top = ends[0][1] < ends[1][1] ? ends[0] : ends[1], hh = Math.hypot(top[0] - a[0], top[1] - a[1]);
+      if (hh > 0) ratios.push(b[3] / hh);
+    }
+    if (ratios.length < 5) return { ok: false, ratio: null, spread: null };
+    ratios.sort((a, b) => a - b); const at = p => ratios[Math.floor(p * ratios.length)], ratio = at(0.5), spread = at(0.75) / at(0.25);
+    return { ok: ratio >= 0.7 && ratio <= 2.2 && spread <= 1.35, ratio, spread };
+  }
+  /* rgba: Uint8 array of a w x h picture (about 960 wide works best). people (optional): { boxes, cx, cy } in the pixels of this picture. */
+  function detect(rgba, w, h, people) {
     const { field, line, post } = masks(rgba, w, h), lines = hough(line, w, h, 16);
     if (lines.length < 4) return { ok: false, reason: 'fewer than four pitch lines found', lines: lines.length };
     const near = dilate(line, w, h, 2), cand = search(lines, near, field, w, h);
@@ -231,11 +254,11 @@
       const fits = c.centre ? H => plausibleAt(H, 52.5, 34) : plausible;
       let H = refine(c.H, line, near, field, w, h); if (!fits(H)) H = c.H; const s = score(H, near, field, w, h, 4), S = []; score(H, near, field, w, h, 2, S);
       const used = new Set(); for (const [, , x, y] of S) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < w && v < h && line[v * w + u]) used.add(v * w + u); }
-      const explained = used.size / Math.max(1, total), posts = goalPosts(H, post, w, h), value = s.total * (0.3 + explained) * (1 + 0.9 * (posts === null ? 0.25 : posts));
-      if (!best || value > best.value) best = { H, centre: !!c.centre, value, hit: s.hit, miss: s.miss, explained, posts };
+      const explained = used.size / Math.max(1, total), posts = goalPosts(H, post, w, h), fit = people ? bodies(H, people.boxes, people.cx, people.cy) : null, value = s.total * (0.3 + explained) * (1 + 0.9 * (posts === null ? 0.25 : posts)) * (fit && !fit.ok ? 0.15 : 1);
+      if (!best || value > best.value) best = { H, centre: !!c.centre, value, hit: s.hit, miss: s.miss, explained, posts, fit };
     }
     const Hinv = inv3(best.H), fraction = best.hit / Math.max(1, best.hit + best.miss);
-    return { ok: true, centre: best.centre, toImage: best.H, toPitch: Hinv, fraction, explained: best.explained, posts: best.posts, hit: best.hit, confident: fraction >= 0.75 && best.hit >= 500 && best.explained >= 0.35, lines: lines.length };
+    return { ok: true, centre: best.centre, toImage: best.H, toPitch: Hinv, fraction, explained: best.explained, posts: best.posts, hit: best.hit, fit: best.fit, confident: fraction >= 0.75 && best.hit >= 500 && best.explained >= 0.35 && !(best.fit && !best.fit.ok), lines: lines.length };
   }
   // black borders of a screen capture (letterbox, player bars) are cut off before detection
   function content(rgba, w, h) {
@@ -254,10 +277,11 @@
   }
   const quality = r => r.fraction * (0.3 + r.explained) * Math.pow(1 + (r.posts === null ? 0.25 : r.posts), 2);     // the goal posts weigh most: UI bars in a screen capture can look like pitch lines
   /* The entry point for a picture of any size: cut borders, try several working widths, keep the best fit. H is returned in the pixels of the input picture. */
-  function auto(rgba, w, h) {
+  function auto(rgba, w, h, boxes) {
     const box = content(rgba, w, h); let best = null;
     for (const W of [960, 800, 680]) {
-      const H = Math.round(box[3] * W / box[2]), r = detect(resample(rgba, w, box, W, H), W, H);
+      const H = Math.round(box[3] * W / box[2]), s = W / box[2];
+      const people = boxes ? { boxes: boxes.map(b => [(b[0] - box[0]) * s, (b[1] - box[1]) * s, b[2] * s, b[3] * s]), cx: W / 2, cy: H / 2 } : null, r = detect(resample(rgba, w, box, W, H), W, H, people);
       if (!r.ok) continue; r.q = quality(r);
       if (!best || (r.confident && !best.confident) || (r.confident === best.confident && r.q > best.q)) { const k = box[2] / W, T = r.toImage;
         const H2 = [T[0] * k + box[0] * T[6], T[1] * k + box[0] * T[7], T[2] * k + box[0] * T[8], T[3] * k + box[1] * T[6], T[4] * k + box[1] * T[7], T[5] * k + box[1] * T[8], T[6], T[7], T[8]];
@@ -280,6 +304,17 @@
     const explained = share(R, line, dilate(line, W, H, 3), field, W, H);     // a fit that drifted or slid onto wrong lines leaves most of the white lines unaccounted for
     return { ok: fraction >= 0.55 && s.hit >= 250 && explained >= 0.28 && (plausible(R) || plausibleAt(R, 52.5, 34)), toImage: T, toPitch: inv3(T), fraction, explained, hit: s.hit };
   }
-  const api = { detect, auto, track, content, proj };
+  /* first = auto(...) of the picture; boxes = the people found in it. If the people do not fit the camera that first implies, the calibration is redone with them as a guide.
+     The new one is taken only if the people fit it, and (when the first could not even be turned into a camera, which also happens with good fits) it is confident too.
+     Otherwise the first is kept, marked not confident. */
+  function recheck(rgba, w, h, first, boxes) {
+    if (!first || !first.ok) return first;
+    const box = content(rgba, w, h), fit = r => bodies(r.toImage, boxes, box[0] + box[2] / 2, box[1] + box[3] / 2), f1 = fit(first);
+    if (!f1 || f1.ok) return first;
+    const again = auto(rgba, w, h, boxes), f2 = again.ok ? fit(again) : null;
+    if (f2 && f2.ok && (again.confident || f1.ratio !== null)) return again;
+    return Object.assign({}, first, { confident: false });
+  }
+  const api = { detect, auto, track, content, proj, bodies, recheck };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSPitch = api;
 })(typeof window !== 'undefined' ? window : globalThis);

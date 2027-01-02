@@ -1,0 +1,13 @@
+Calibration checked against the height of the people (2027-01). node app/stage0/eval_calib_clips.js ; annotated boxes stand in for the detector.
+"sure" = the page says the pitch was found; ok = median player position error <= 2 m, bad = > 5 m.
+
+12 sequences on which the limits (ratio 0.7-2.2, spread <= 1.35) and the circle threshold (16 of 36 arcs) were chosen, 100 frames:
+TOTAL lines {"n":100,"sure":57,"sureOk":37,"sureBad":14,"ok":44,"bad":49}
+TOTAL people {"n":100,"sure":47,"sureOk":37,"sureBad":6,"ok":46,"bad":46}
+
+8 sequences not used before, 70 frames:
+TOTAL lines {"n":70,"sure":54,"sureOk":47,"sureBad":3,"ok":57,"bad":8}
+TOTAL people {"n":70,"sure":54,"sureOk":48,"sureBad":1,"ok":58,"bad":6}
+
+Headless browser with the real detector, 4 frames of the second set: median errors 2.0, 0.8, 0.1, 0.7 m, no errors.
+All sequences come from matches of one league; how often a screenshot is a wide view without a penalty area (where most failures are) changes these numbers a lot.

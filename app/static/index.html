@@ -215,7 +215,7 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=ra
   if(pan){V.x+=r[0]-prev[0];V.y+=r[1]-prev[1];clampView();draw()}});
 function release(e,cancelled){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(pinch){if(pts.size===0)pinch=null;return}
-  if(drag){const d=drag;drag=null;if(d.cal===undefined)redo=null;if(d.cal!==undefined){calWarn=false;res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
+  if(drag){const d=drag;drag=null;if(d.cal===undefined)redo=null;if(d.cal!==undefined){autoFit=null;calWarn=false;res=null;render();schedule()}else if(d.moved){const q=getPt(d.k,d.i);if(q&&d.k==='opp'&&d.down)q.down=true;changed()}else if(tool!==d.k&&['carrier','mate','opp','gk'].includes(tool))retag(d.k,d.i,tool)}
   else if(tap&&!cancelled)place(tap.p);
   tap=null;pan=null}
 cv.addEventListener('pointerup',e=>release(e,false));cv.addEventListener('pointercancel',e=>release(e,true));
@@ -228,11 +228,11 @@ tvBtn.onclick=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText;c
   picking=DSScreen.pick(cv,calmsg,pts=>{picking=null;tvBtn.textContent=tvText;const q=pts.map(imgFromCanvas),order=DSScreen.order(q);if(!order){calmsg('אלה לא נראות כמו 4 פינות של מסך. נסו שוב.');return draw()}
     const [w,h]=DSScreen.outSize(order),c=document.createElement('canvas');c.width=w;c.height=h;const scr=DSScreen.create();scr.set(order);scr.draw(c.getContext('2d'),img,w,h);tvBtn.hidden=true;load(c)})};
 document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{if(picking){picking();picking=null;tvBtn.textContent=tvText}tvBtn.hidden=false;load(im)};im.src=u};
-function load(im){redo=null;img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;calSure=false;calWarn=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
+function load(im){redo=null;img=im;V.z=1;V.x=V.y=0;Hc=Hi=null;calPts=[];calib=null;squad=null;autoFit=null;calSure=false;calWarn=false;centreView=false;S.carrier=null;S.mates=[];S.opps=[];S.gk=null;res=null;sel=-1;space=[];document.getElementById('spaceout').innerHTML='';stat('');document.getElementById('calbar').hidden=false;render();draw();autoCalibrate()}
 document.getElementById('win').onchange=e=>{x0=+e.target.value;draw();changed()};document.getElementById('op').oninput=draw;
 // ---- all players at once (squad.js): detected positions are kept in image pixels until the user taps the carrier
 // calWarn: the automatic calibration was not sure and nobody has fixed the lines since (in the tests such a fit was usually far off)
-let squad=null,redo=null,calSure=false,calWarn=false,centreView=false;
+let squad=null,redo=null,calSure=false,calWarn=false,centreView=false,autoFit=null;     // autoFit: the automatic calibration, while the user has not corrected it
 // a view of the centre circle has no goal: choosing the attacked side turns the calibration and the marks by 180 degrees instead of asking to calibrate again
 function turnAround(){const F=[[-1,0,120],[0,-1,80],[0,0,1]],mul=(a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j])),f=p=>p&&Object.assign([120-p[0],80-p[1]],p.down?{down:true}:{});
   Hc=mul(F,Hc);Hi=mul(Hi,F);PRESETS.auto.pts=PRESETS.auto.pts.map(f);S.carrier=f(S.carrier);S.gk=f(S.gk);S.mates=S.mates.map(f);S.opps=S.opps.map(f)}
@@ -245,7 +245,12 @@ async function findSquad(){if(!img||!window.DSSquad)return;const mine=img;squad=
     DSSquad.CFG.tile=tile;const run=async(d,th,tw)=>(await sess.run({[sess.inputNames[0]]:new ort.Tensor('float32',d,[1,3,th,tw])}))[sess.outputNames[0]].data;
     const w=Math.min(1920,img.width),hh=Math.round(img.height*w/img.width),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(img,0,0,w,hh);const k=img.width/w;
     let cal=null;if(imode()){const sx=105/120,sy=68/80;cal={confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}}
-    const pic={data:g.getImageData(0,0,w,hh).data,w,h:hh},r=await DSSquad.analyze(pic,run,cal,stat);if(mine!==img)return;
+    const pic={data:g.getImageData(0,0,w,hh).data,w,h:hh};
+    // an automatic calibration is also checked against the size of the people: a wrong one is redone with them as a guide, or marked as not to be trusted
+    const checked=boxes=>{if(!autoFit||autoFit.w!==w||mine!==img||!cal)return cal;const again=DSPitch.recheck(pic.data,w,hh,autoFit.r,boxes);if(again===autoFit.r)return cal;
+      const old=Hi,box=autoFit.box;if(!applyAuto(again,box,w))return cal;if(old)remap(old);autoFit={r:again,box,w};
+      const sx=105/120,sy=68/80;return {confident:calSure,toPitch:[Hc[0][0]*sx*k,Hc[0][1]*sx*k,Hc[0][2]*sx,Hc[1][0]*sy*k,Hc[1][1]*sy*k,Hc[1][2]*sy,Hc[2][0]*k,Hc[2][1]*k,Hc[2][2]]}};
+    const r=await DSSquad.analyze(pic,run,checked,stat);if(mine!==img)return;
     let guess=null;try{const net=await DSDetect.ballNet();if(net&&r.players.length){const x=DSBall.netInput(pic),o=await net.run({x:new ort.Tensor('float32',x.data,[1,9,x.h,x.w])});guess=DSSquad.suggestCarrier(DSBall.peaks(DSBall.heatMap(o.heat.data,x,pic)),r.players)}}catch(e){console.warn('carrier suggestion failed',e)}
     if(mine!==img)return;
     squad={list:r.players.map(p=>({img:[p.foot[0]*k,p.foot[1]*k],box:p.box.map(v=>v*k),team:p.team,role:p.role,down:p.down,color:p.color})),centres:r.centres,waiting:null};
@@ -292,17 +297,20 @@ function autoCalibrate(){if(!img)return;const m=document.getElementById('calmsg'
     const players=()=>{if(document.getElementById('auto_det').checked)findSquad()};
     const fail=()=>{m.textContent='הזיהוי האוטומטי לא הצליח בתמונה הזו. לחצו "כיול ידני".';document.getElementById('setup').open=true;draw();players()};
     if(!r.ok)return fail();
-    const k=img.width/w,T=r.toImage,kx=105/120,ky=68/80,A=[[T[0]*kx*k,T[1]*ky*k,T[2]*k],[T[3]*kx*k,T[4]*ky*k,T[5]*k],[T[6]*kx,T[7]*ky,T[8]]],B=inv3(A);if(!B)return fail();
-    const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return fail()}
+    if(!applyAuto(r,box,w))return fail();autoFit={r,box,w};players()},30)}
+// put an automatic calibration on the screen
+function applyAuto(r,box,w){const m=document.getElementById('calmsg');
+    const k=img.width/w,T=r.toImage,kx=105/120,ky=68/80,A=[[T[0]*kx*k,T[1]*ky*k,T[2]*k],[T[3]*kx*k,T[4]*ky*k,T[5]*k],[T[6]*kx,T[7]*ky,T[8]]],B=inv3(A);if(!B)return false;
+    const map=p=>ap(A,p);Hc=B;Hi=A;const pts=pickHandles(map,box);if(!pts){Hc=Hi=null;return false}
     leftGoal=map([120,40])[0]<map([101.14,40])[0];document.getElementById('side').value=leftGoal?'left':'right';
     PRESETS.auto={names:[],pts};preset0='auto';calImg=pts.map(map);calib=null;calPts=[];if(!r.confident)document.getElementById('setup').open=true;adjusting=!r.confident||document.getElementById('setup').open;document.getElementById('adj').checked=adjusting;
-    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;calWarn=!r.confident;centreView=!!r.centre;if(centreView)m.textContent+=' זוהה אמצע המגרש: אין שער בתמונה, ומניחים שתוקפים ימינה. אפשר לשנות ב"השער שתוקפים".';res=null;render();changed();players()},30)}
+    m.textContent=(r.confident?'המגרש זוהה אוטומטית.':'⚠ הזיהוי לא בטוח: בדקו היטב את הקווים.')+(r.confident?' אם קו לא יושב במקום, פתחו את "הגדרות תמונה וכיול המגרש".':' אם קו לא יושב במקום, גררו את הריבועים הכתומים; אם הכול עקום, לחצו "כיול ידני".');calSure=!!r.confident;calWarn=!r.confident;centreView=!!r.centre;if(centreView)m.textContent+=' זוהה אמצע המגרש: אין שער בתמונה, ומניחים שתוקפים ימינה. אפשר לשנות ב"השער שתוקפים".';res=null;render();changed();return true}
 document.getElementById('calauto').onclick=autoCalibrate;
 document.getElementById('setup').ontoggle=e=>{adjusting=e.target.open&&imode();document.getElementById('adj').checked=adjusting;draw()};
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
   const h=solveH(calPts,P.pts),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
-  calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;calWarn=false;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
+  calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;autoFit=null;calWarn=false;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
 document.getElementById('side').onchange=e=>{
   const shown=p=>p&&P2C(p),carrier=shown(S.carrier),mates=S.mates.map(shown),opps=S.opps.map(shown),gk=shown(S.gk),wasImage=imode();   // keep the marks where the user put them
   leftGoal=e.target.value==='left';

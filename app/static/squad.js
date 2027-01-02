@@ -78,6 +78,8 @@
     for (const y of ys) for (const x of xs) { onStatus && onStatus(`מחפש שחקנים... ${++done}/${total}`); await infer(img, run, x, y, sw, sh, out); }
     // people standing on the pitch
     const onGrass = nms(out.people).filter(p => { const b = p.box; return grassAround(img, (b[0] + b[2]) / 2, b[3], Math.max(8, b[2] - b[0]), Math.max(6, (b[3] - b[1]) * 0.2)) >= CFG.grass; });
+    // a caller may look at the people before settling the calibration (their size has to fit the camera it implies)
+    if (typeof calib === 'function') calib = calib(onGrass.map(p => [p.box[0], p.box[1], p.box[2] - p.box[0], p.box[3] - p.box[1]]));
     let people = onGrass, doubt = false;
     if (calib && calib.toPitch && calib.confident) {
       const inside = onGrass.filter(p => { const q = project(calib.toPitch, [(p.box[0] + p.box[2]) / 2, p.box[3]]); return q[0] > -4 && q[0] < 106.5 && q[1] > -1.5 && q[1] < 69.5; });
