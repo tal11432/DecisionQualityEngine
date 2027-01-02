@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- Video page: the larger detector too, default on a computer (same best option 73/91 against 52/91; 4 s clip 57 -> 90 s). Live keeps the small one.
 - Picture page: larger person detector by default on a computer (same best option 48/69 against 34/63; people missed 20% -> 8%); 101 MB once, kept in cache storage; untick for the small one; phones keep the small one.
 - Video page: controls are locked while the clip is analysed or the ball followed (they could move or replace the video mid-read).
 - Screenshot: measured end to end (stage0/still_test_results.txt); an unsure pitch fit (usually far off) now warns above the scores and does not mark everything by itself.

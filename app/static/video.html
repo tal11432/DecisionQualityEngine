@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
 <main>
 <section class="card">
   <div class="bar"><input type="file" id="file" accept="video/*"><label>מתחילים בשנייה <input type="number" id="from" value="0" min="0" step="0.5"></label><label>אורך (שניות, עד 30) <input type="number" id="len" value="10" min="1" max="30"></label>
-    <button class="p" id="go" disabled>נתח</button><button class="s" id="tv" hidden>מצולם מטלוויזיה? יישרו את המסך</button><progress id="prog" max="1" value="0" hidden></progress><span id="stat" class="mute"></span></div>
+    <button class="p" id="go" disabled>נתח</button><label title="מזהה נכון הרבה יותר; איטי יותר, והורדה של 101 MB בפעם הראשונה"><input type="checkbox" id="fine"> זיהוי מדויק</label><button class="s" id="tv" hidden>מצולם מטלוויזיה? יישרו את המסך</button><progress id="prog" max="1" value="0" hidden></progress><span id="stat" class="mute"></span></div>
   <div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
   <video id="vid" muted playsinline preload="auto" style="display:none"></video>
   <input type="range" id="scrub" min="0" max="1" step="0.04" value="0" disabled>

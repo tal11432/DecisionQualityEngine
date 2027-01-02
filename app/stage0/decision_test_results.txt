@@ -15,3 +15,12 @@ Update, 20 clips (13 as above + 7 fetched later), 2027-01-02:
   annotated people not shown                             115 of 1044  151 of 1044
   carrier right / wrong / none, no tap                   57/5/29      58/5/28
   carrier right / wrong / none, one tap                  69/3/19      71/3/17
+
+Larger person detector in the video analysis (TILE=640 with yolox_m), same 20 clips and 91 moments, nothing else changed, 2027-01-02:
+                                                          small          large
+  moments answered                                       76 of 91       86 of 91
+  same best option as with annotated positions           52 of 91       73 of 91
+  advice lost over 10 points                              0              0
+  people shown that no annotated person is near          78 of 971      74 of 1194
+  annotated people not shown                            151 of 1044     75 of 1195
+  browser, 4 s clip, 4 cores through server.py           57 s           90 s

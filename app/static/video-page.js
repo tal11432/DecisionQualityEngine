@@ -7,7 +7,7 @@
   const camAt = t => { let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; return c; };
   const stat = t => { $('stat').textContent = t; };
   // while the clip is analysed or the ball followed, the video is being read frame by frame: nothing else may move it or replace it
-  const lock = on => { busy = on; for (const id of ['go', 'file', 'back', 'fwd', 'scrub', 'play', 'tv']) $(id).disabled = on || (!A && ['back', 'fwd', 'scrub', 'play'].includes(id)); };
+  const lock = on => { busy = on; for (const id of ['go', 'file', 'back', 'fwd', 'scrub', 'play', 'tv', 'fine']) $(id).disabled = on || (!A && ['back', 'fwd', 'scrub', 'play'].includes(id)); };
   let ball = [];   // [{t, x, y (pixels of the analysed frame), p (pitch metres), lost}]
   const BALL_STEP = 0.08;
   // opened straight from a file the browser gives the detector one core only; the local server lets it use several
@@ -42,7 +42,10 @@
     const from = Math.max(0, Math.min(+$('from').value, vid.duration - 0.5)), len = Math.max(1, Math.min(30, +$('len').value || 10)), to = Math.min(vid.duration - 0.05, from + len);
     A = null; lock(true); vid.pause(); const bar = $('prog'); bar.hidden = false; ball = []; memo.clear(); picked.clear();
     try {
-      stat('טוען את מודל הזיהוי...'); const sess = await DSDetect.load(stat), run = async (d, h, w) => (await sess.run({ input: new ort.Tensor('float32', d, [1, 3, h, w]) })).output.data;
+      stat('טוען את מודל הזיהוי...'); let sess = null, tile = [416, 544], fell = '';
+      if ($('fine').checked) try { sess = await DSDetect.loadAccurate(stat); tile = DSDetect.accurateTile; } catch (e) { console.warn('accurate model failed', e); fell = ' (הזיהוי המדויק לא נטען; נעשה שימוש ברגיל.)'; }
+      if (!sess) sess = await DSDetect.load(stat);
+      DSSquad.CFG.tile = tile; const run = async (d, h, w) => (await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', d, [1, 3, h, w]) }))[sess.outputNames[0]].data;
       const [sw, sh] = scr.on ? scr.size() : [vid.videoWidth, vid.videoHeight], W = Math.min(1920, sw), H = Math.round(sh * W / sw), off = document.createElement('canvas'); off.width = W; off.height = H; const g = off.getContext('2d', { willReadFrequently: true });
       const cams = [], shots = [], match = DSVideo.newMatch(), n = Math.floor((to - from) / STEP) + 1, began = Date.now(); let prev = null, prevToPitch = null, small = null, guess = [0, 0], shot = null;
       const newShot = t => { prev = null; shot = { from: t, state: { tracks: [] }, keys: [] }; shots.push(shot); };
@@ -71,11 +74,13 @@
       const lost = cams.filter(c => !c.toImage).length;
       let found = false; try { found = await findBall(bar); } catch (e) { ball = []; console.warn('ball search failed', e && e.stack || e); }      // without it the user taps the ball, as before
       memo.clear(); $('scrub').min = from; $('scrub').max = to; $('scrub').disabled = false; $('play').disabled = false; await seek(from);
-      stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים)` : ''}. ${found ? 'הכדור זוהה אוטומטית (נכון ב-6 עד 7 מכל 10 פריימים): אם העיגול הצהוב לא על הכדור, עצרו שם והקישו עליו.' : 'בחרו "הכדור" והקישו עליו.'}${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}`);
+      stat(`הניתוח הסתיים${shots.length > 1 ? ` (${shots.length} שוטים)` : ''}. ${found ? 'הכדור זוהה אוטומטית (נכון ב-6 עד 7 מכל 10 פריימים): אם העיגול הצהוב לא על הכדור, עצרו שם והקישו עליו.' : 'בחרו "הכדור" והקישו עליו.'}${lost ? ` ב-${lost} דגימות מתוך ${n} המגרש לא זוהה.` : ''}${fell}`);
     } catch (e) { stat('הניתוח נכשל: ' + (/קווי המגרש/.test(e && e.message) ? e.message + '. צריך צילום רחב שרואים בו קווים, למשל את רחבת ה-16.' : DSDetect.why(e))); }
     lock(false); bar.hidden = true; draw();
   }
   $('go').onclick = analyse;
+  // the larger model by default on a computer, not on a phone (download and memory)
+  $('fine').checked = !matchMedia('(pointer:coarse)').matches;
 
   const camBefore = t => { let c = A.cams[0]; for (const k of A.cams) if (k.t <= t + 1e-6) c = k; return c; };
   const sample = (t, q, lost) => { const c = camBefore(t), m = c.toPitch && DSPitch.proj(c.toPitch, q.x, q.y); return { t, x: q.x, y: q.y, p: m ? [m[0], m[1]] : [0, 0], lost: lost || !m }; };
