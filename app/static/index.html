@@ -63,7 +63,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 4px;b
   </div>
   <div class="bar" id="calbar" hidden>
     <label>כיול פרספקטיבה, לחצו על פינות ידועות בתמונה:
-      <select id="preset"><option value="box16">פינות הרחבה (16 מ')</option><option value="front4" selected>4 הפינות הקדמיות: רחבת ה-6 ורחבת ה-16 (מומלץ)</option><option value="box6p16">רחבת ה-6 (4 פינות) + פינת רחבת ה-16 (5 נקודות, מדויק יותר)</option><option value="box6">פינות רחבת ה-6 בלבד (4)</option><option value="goal">קורות השער + פינות רחבת ה-6 הקדמיות</option></select></label>
+      <select id="preset"><option value="box16">פינות הרחבה (16 מ')</option><option value="front4" selected>4 הפינות הקדמיות: רחבת ה-6 ורחבת ה-16 (מומלץ)</option><option value="box6p16">רחבת ה-6 (4 פינות) + פינת רחבת ה-16 (5 נקודות, מדויק יותר)</option><option value="box6">פינות רחבת ה-6 בלבד (4)</option><option value="goal">קורות השער + פינות רחבת ה-6 הקדמיות</option><option value="centre">אמצע המגרש: עיגול האמצע וקו החצי (5 נקודות)</option></select></label>
     <label><input type="checkbox" id="adj"> כוונון נקודות הכיול</label><button class="s" id="calauto">זיהוי אוטומטי של המגרש</button><button class="s" id="calstart">כיול ידני</button><button class="s" id="calreset">חזרה למגרש מתוח</button><span class="mute">בכיול ידני: לחצו רק על פינות שרואים בתמונה. אם אחת לא נראית, בחרו אפשרות אחרת.</span>
   </div>
   </details>
@@ -110,7 +110,8 @@ const S={carrier:null,mates:[],opps:[],gk:null};
 let spaceOn=new Set([0]),space=[];                                          // experimental pass-into-space results drawn on the pitch
 let leftGoal=false;                                     // the attacked goal is on the LEFT of the picture: the pitch is shown rotated by 180 degrees (the model itself always attacks toward x = 120)
 // with the goal on the left, the corner nearest the camera is on the attacker's left, not their right
-function presetFor(name){const P=PRESETS[name];if(!leftGoal||name!=='box6p16')return P;const names=P.names.slice(),pts=P.pts.slice();names[4]=names[4].replace('בצד ימין','בצד שמאל');pts[4]=[pts[4][0],80-pts[4][1]];return {names,pts}}
+function presetFor(name){const P=PRESETS[name];if(leftGoal&&name==='centre')return Object.assign({},P,{pts:P.pts.map(p=>[120-p[0],80-p[1]])});     // its points are named by where they are in the picture
+  if(!leftGoal||name!=='box6p16')return P;const names=P.names.slice(),pts=P.pts.slice();names[4]=names[4].replace('בצד ימין','בצד שמאל');pts[4]=[pts[4][0],80-pts[4][1]];return {names,pts}}
 const V={z:1,x:0,y:0};                                   // zoom and pan of the whole drawing, in canvas units
 const cssScale=()=>(cv.getBoundingClientRect().width||W)/W*V.z;   // screen pixels per canvas unit
 function clampView(){V.z=Math.max(1,Math.min(6,V.z));V.x=Math.min(0,Math.max(W-W*V.z,V.x));V.y=Math.min(0,Math.max(H-H*V.z,V.y))}
@@ -120,8 +121,15 @@ const PRESETS={box16:{names:['פינת רחבת ה-16 הרחוקה מהשער, �
  box6:{names:['פינת רחבת ה-6 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-6 הרחוקה מהשער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד שמאל'],pts:[[113.71,29.22],[113.71,50.78],[120,50.78],[120,29.22]]},
  box6p16:{names:['פינת רחבת ה-6 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-6 הרחוקה מהשער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד ימין','פינת רחבת ה-6 על קו השער, בצד שמאל','פינת רחבת ה-16 הקרובה אליכם: הפינה הקדמית בצד ימין (אם נראית)'],pts:[[113.71,29.22],[113.71,50.78],[120,50.78],[120,29.22],[101.14,63.72]]},
  front4:{names:['פינת רחבת ה-6 הרחוקה מהשער, בצד שמאל (שמאל של שחקן שפניו לשער)','פינת רחבת ה-6 הרחוקה מהשער, בצד ימין','פינת רחבת ה-16 הרחוקה מהשער, בצד ימין','פינת רחבת ה-16 הרחוקה מהשער, בצד שמאל'],pts:[[113.71,29.22],[113.71,50.78],[101.14,63.72],[101.14,16.28]]},
- goal:{names:['הקורה השמאלית של השער (בסיסה על הדשא; שמאל של שחקן שפניו לשער)','הקורה הימנית של השער (בסיסה על הדשא)','פינת רחבת ה-6 הקדמית הימנית (הרחוקה מהשער)','פינת רחבת ה-6 הקדמית השמאלית (הרחוקה מהשער)'],pts:[[120,35.69],[120,44.31],[113.71,50.78],[113.71,29.22]]}};
+ goal:{names:['הקורה השמאלית של השער (בסיסה על הדשא; שמאל של שחקן שפניו לשער)','הקורה הימנית של השער (בסיסה על הדשא)','פינת רחבת ה-6 הקדמית הימנית (הרחוקה מהשער)','פינת רחבת ה-6 הקדמית השמאלית (הרחוקה מהשער)'],pts:[[120,35.69],[120,44.31],[113.71,50.78],[113.71,29.22]]},
+ centre:{names:['היכן שעיגול האמצע חוצה את קו החצי, בצד הרחוק (העליון בתמונה)','היכן שעיגול האמצע חוצה את קו החצי, בצד הקרוב (התחתון)','הנקודה הימנית ביותר של עיגול האמצע, כפי שהוא נראה בתמונה','הנקודה השמאלית ביותר של עיגול האמצע','היכן שקו החצי פוגש את קו החוץ הרחוק (העליון)'],pts:[[60,29.24],[60,50.76],[70.46,40],[49.54,40],[60,0]],circle:[2,3]}};
 // ---- homography
+// image -> pitch from the clicked points. The leftmost and rightmost points of the centre circle as SEEN are not the ends of a diameter (perspective), so for them
+// the pitch points are found again from each estimate of the camera until it settles.
+function calSolve(src,P){let pts=P.pts.slice(),h=solveH(src,pts);
+  for(let n=0;P.circle&&h&&n<12;n++){const hi=inv3(h);if(!hi)break;let lo=null,up=null;for(let k=0;k<720;k++){const t=k/720*2*Math.PI,w=[60+10.46*Math.cos(t),40+10.76*Math.sin(t)],x=ap(hi,w)[0];if(!lo||x<lo.x)lo={x,w};if(!up||x>up.x)up={x,w}}
+    pts[P.circle[0]]=up.w;pts[P.circle[1]]=lo.w;h=solveH(src,pts)}
+  return h}
 function solveH(src,dst){const rows=[],rhs=[];for(let i=0;i<src.length;i++){const [x,y]=src[i],[u,v]=dst[i];rows.push([x,y,1,0,0,0,-u*x,-u*y]);rhs.push(u);rows.push([0,0,0,x,y,1,-v*x,-v*y]);rhs.push(v)}
   const n=8,A=[],b=[];for(let i=0;i<n;i++){A.push(new Array(n).fill(0));b.push(0);for(let j=0;j<n;j++)for(let k=0;k<rows.length;k++)A[i][j]+=rows[k][i]*rows[k][j];for(let k=0;k<rows.length;k++)b[i]+=rows[k][i]*rhs[k]}   // least squares (normal equations); exact for 4 points
   for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];if(Math.abs(A[c][c])<1e-12)return null;
@@ -209,7 +217,7 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=ra
   if(pinch&&pts.size>=2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],nz=Math.max(1,Math.min(6,pinch.z*d/pinch.d));
     V.z=nz;V.x=m[0]-(pinch.m[0]-pinch.x)/pinch.z*nz;V.y=m[1]-(pinch.m[1]-pinch.y)/pinch.z*nz;clampView();draw();return}
   const slack=8*W/(cv.getBoundingClientRect().width||W);               // 8 screen pixels before a tap becomes a drag
-  if(drag&&drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=solveH(calImg,presetFor(preset0).pts),hi=h&&inv3(h);if(h&&hi){const old=Hi;Hc=h;Hi=hi;remap(old)}draw();return}
+  if(drag&&drag.cal!==undefined){const f=fit(),p=pos(e);calImg[drag.cal]=[(p[0]-f.ox)/f.s,(p[1]-f.oy)/f.s];const h=calSolve(calImg,presetFor(preset0)),hi=h&&inv3(h);if(h&&hi){const old=Hi;Hc=h;Hi=hi;remap(old)}draw();return}
   if(drag){if(!drag.moved&&Math.hypot(r[0]-drag.from[0],r[1]-drag.from[1])<slack)return;drag.moved=true;const nv=clampP(C2P(pos(e)));if(drag.down)nv.down=true;setPt(drag.k,drag.i,nv);draw();schedule();return}
   if(tap&&Math.hypot(r[0]-tap.from[0],r[1]-tap.from[1])>slack){tap=null;pan=true}
   if(pan){V.x+=r[0]-prev[0];V.y+=r[1]-prev[1];clampView();draw()}});
@@ -309,7 +317,7 @@ document.getElementById('calauto').onclick=autoCalibrate;
 document.getElementById('setup').ontoggle=e=>{adjusting=e.target.open&&imode();document.getElementById('adj').checked=adjusting;draw()};
 function calStep(){const P=presetFor(document.getElementById('preset').value),m=document.getElementById('calmsg');
   if(calPts.length<P.pts.length){m.textContent=`נקודה ${calPts.length+1} מתוך ${P.pts.length}: ${P.names[calPts.length]}`;return}
-  const h=solveH(calPts,P.pts),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
+  const h=calSolve(calPts,P),hi=h&&inv3(h);calib=null;if(!h||!hi){m.textContent='הכיול נכשל (הנקודות על קו אחד?). נסו שוב.';calPts=[];return}
   calImg=calPts.map(q=>q.slice());preset0=document.getElementById('preset').value;autoFit=null;calWarn=false;Hc=h;Hi=hi;document.getElementById('adj').checked=true;adjusting=true;m.textContent='הכיול הושלם. אפשר לכוונן: גררו את הריבועים הכתומים (1-4) עד שהקווים יושבים בדיוק על הקווים האמיתיים. בדקו שקו הרחבה והשער הצהוב מצוירים נכון על התמונה; אם לא, התחילו כיול מחדש.';calPts=[];res=null;render();changed()}
 document.getElementById('side').onchange=e=>{
   const shown=p=>p&&P2C(p),carrier=shown(S.carrier),mates=S.mates.map(shown),opps=S.opps.map(shown),gk=shown(S.gk),wasImage=imode();   // keep the marks where the user put them
