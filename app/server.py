@@ -2,7 +2,6 @@
 import json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from api import score_situation
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 class H(BaseHTTPRequestHandler):
@@ -15,7 +14,9 @@ class H(BaseHTTPRequestHandler):
         else: self._send(404, json.dumps({"error": "not found"}))
     def do_POST(self):
         if self.path != "/api/score": return self._send(404, json.dumps({"error": "not found"}))
+        # the pages compute in the browser; only this optional API needs the Python packages (requirements.txt), so a missing package must not stop the server
         try:
+            from api import score_situation
             n = int(self.headers.get("Content-Length", 0)); self._send(200, json.dumps(score_situation(json.loads(self.rfile.read(n) or b"{}"))))
         except ValueError as e: self._send(400, json.dumps({"error": str(e)}))
         except Exception as e: self._send(500, json.dumps({"error": f"internal error: {e}"}))

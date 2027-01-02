@@ -9,6 +9,7 @@ Window: from 2027-01-01 13:35 UTC until 2027-01-02 18:00 UTC (or 95% of the week
 9. Score honesty in the UI: optimism of pass values (definition kept as the user chose it)
 
 ## Done
+- server.py starts with plain Python (numpy was needed just to serve the pages); short Hebrew guide app/GUIDE_HE.md.
 - Hebrew text: numbers with "xG" no longer come out scrambled inside right-to-left sentences.
 - The detector models are kept in the browser database: no second 101 MB download, also for a page opened from a file (checked).
 - Carrier after one tap with the larger detector: 71 -> 79 right of 91.
